@@ -1,0 +1,106 @@
+# Design
+
+This document records the design decisions taken before implementation. It is the input for the requirements and task breakdown.
+
+## Scope
+
+In scope:
+
+- Creating branches from the correct base with standard names.
+- Computing the next version and committing the bump at the start of release and hotfix branches.
+- Opening the pull requests that finish a release or hotfix, including back-merges.
+- Tagging the main branch with the released version.
+
+Out of scope:
+
+- Build, test, deployment and CI/CD pipelines of consumer projects.
+- Merging pull requests. The toolkit only opens them; humans (or the host's rules) merge.
+- Creating initial tags or a `develop` branch in existing projects. Each project adopts the flow at its own pace.
+
+## Branch model
+
+| Branch | Base | Lifetime | Purpose |
+| --- | --- | --- | --- |
+| `main` | — | permanent | Released code. Every commit that reaches it is a release or hotfix. |
+| `develop` | `main` | permanent | Integration branch for the next release. |
+| `feat/<name>` | `develop` | short | New features. |
+| `bugfix/<name>` | `develop` | short | Non-urgent fixes. |
+| `chore/<name>` | `develop` | short | Maintenance with no behavior change. |
+| `docs/<name>` | `develop` | short | Documentation only. |
+| `release/X.Y.Z` | `develop` | short | Release stabilization. |
+| `hotfix/X.Y.Z` | `main` | short | Urgent fix to the released version. |
+
+Only the prefixes above are accepted. `<name>` must match `^[a-z0-9][a-z0-9._-]*$`; the toolkit does not impose any ticket or ID format.
+
+Branch names (`main`, `develop`) are configurable, for example to use `master`.
+
+## Merge policy
+
+GitHub's "Rebase and merge" always rewrites commit SHAs. Git-flow depends on `main` and `develop` sharing ancestry, so rewriting the commits that move between long-lived branches leads to duplicated commits, noisy release diffs, repeated conflicts, and broken `git describe` / `git branch --contains`.
+
+Policy:
+
+| Pull request | Merge method |
+| --- | --- |
+| `feat/*`, `bugfix/*`, `chore/*`, `docs/*` → `develop` or `release/*` | rebase |
+| `release/*` → `main`, `hotfix/*` → `main` | merge commit |
+| back-merge `main` → `develop` (or the open `release/*`) | merge commit |
+
+Short-lived history stays linear; merge commits appear only at release points. On GitHub this can be enforced with rulesets (`allowed_merge_methods` per target branch). The toolkit will document the recommended rulesets.
+
+## Versioning
+
+- Semantic versioning, `X.Y.Z`. Tags use a configurable prefix (default `v`).
+- `start release`: **minor** bump by default (`X.(Y+1).0`). Major or an explicit version are manual opt-ins (`--major`, `--version X.Y.Z`).
+- `start hotfix`: **patch** bump (`X.Y.(Z+1)`), automatic.
+- The first commit of a release or hotfix branch is the bump: `chore(release): bump version to X.Y.Z`.
+- The current version is the highest of: the version file, existing tags, and remote `release/*` / `hotfix/*` branches. This prevents two concurrent hotfixes from claiming the same number.
+- Guards:
+  - Only one `release/*` may be open at a time.
+  - A hotfix cannot start if the target tag already exists.
+- Tags are created on `main` **after** the merge (`gitflow tag`, usually run by CI), never on the release branch, so the tag points at the commit that actually shipped.
+
+## Finishing a release or hotfix
+
+`gitflow finish` on a `release/*` or `hotfix/*` branch:
+
+1. Pushes the branch.
+2. Opens a pull request to `main`.
+3. After that pull request is merged, `gitflow sync` opens the back-merge pull request from `main` to `develop`. If a hotfix finishes while a `release/*` is open, the back-merge targets that release branch instead, as git-flow prescribes.
+
+When the GitHub CLI (`gh`) is available, pull requests are opened through it. Otherwise the toolkit pushes the branches and prints the compare URLs and the commands to run, which keeps it independent of the git host.
+
+## Version adapters
+
+An adapter exposes two operations: `get` (print the current version) and `set <version>`. Each adapter uses its own ecosystem's runtime, which is guaranteed to exist in such projects, instead of fragile text substitution.
+
+| Adapter | Files | Runtime |
+| --- | --- | --- |
+| `node` | `package.json`, plus `package-lock.json` when present | `node` |
+| `python` | `pyproject.toml`: `[project].version` (PEP 621) or `[tool.poetry].version` | `python3` (`tomllib` to read; targeted in-section edit to write) |
+
+The adapter is auto-detected from the files present and can be overridden in the config. New adapters are standalone scripts that implement the same interface.
+
+Dynamic versions (for example `setuptools-scm`) are out of scope for the initial adapters.
+
+## Configuration
+
+Optional file `.gitflow-toolkit` at the consumer repository root:
+
+```ini
+main_branch=main        # e.g. master
+develop_branch=develop
+tag_prefix=v
+version_adapter=auto    # node | python
+version_file=           # optional, for monorepos or subfolders
+```
+
+## Distribution
+
+Git only for now: consumers add the repository as a submodule or clone it at a release tag. Package-manager distribution may come later.
+
+## Quality
+
+- Shell code checked with `shellcheck`.
+- Behavior tested with `bats` against temporary git repositories (branch creation, bumps per adapter, concurrency guards, finish without `gh`).
+- MIT licensed, documentation in English.
