@@ -19,6 +19,12 @@ readonly GITFLOW_ROOT
 
 # shellcheck source=lib/core.sh
 . "${GITFLOW_ROOT}/lib/core.sh"
+# shellcheck source=lib/config.sh
+. "${GITFLOW_ROOT}/lib/config.sh"
+# shellcheck source=lib/git.sh
+. "${GITFLOW_ROOT}/lib/git.sh"
+# shellcheck source=lib/commands/start.sh
+. "${GITFLOW_ROOT}/lib/commands/start.sh"
 
 print_usage() {
   printf 'usage: gitflow <command> [args]\n' >&2
@@ -34,6 +40,7 @@ main() {
   shift
   case "$cmd" in
     --version) cat "${GITFLOW_ROOT}/VERSION" ;;
+    start) cmd_start "$@" ;;
     *) usage_error "unknown command '${cmd}'" ;;
   esac
 }
