@@ -241,11 +241,3 @@ push_commit_to_remote_develop() {
   [ "$stderr" = "gitflow: error: remote 'origin' not found" ]
   assert_no_branch feat/login-form
 }
-
-@test "start hotfix is not implemented yet" {
-  create_scenario
-
-  run --separate-stderr gitflow start hotfix
-  [ "$status" -eq 1 ]
-  [ "$stderr" = "gitflow: error: 'start hotfix' is not implemented yet" ]
-}

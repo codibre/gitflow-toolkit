@@ -15,7 +15,10 @@ cmd_start() {
       start_work_branch "$type" "$1"
       ;;
     release) start_release "$@" ;;
-    hotfix) die "'start ${type}' is not implemented yet" ;;
+    hotfix)
+      [ "$#" -eq 0 ] || usage_error "usage: gitflow start hotfix"
+      start_hotfix
+      ;;
     *) usage_error "unknown type '${type}'; accepted types: ${START_TYPES}" ;;
   esac
 }
@@ -99,6 +102,13 @@ start_release() {
   start_versioned_branch release "$GF_DEVELOP_BRANCH" "$bump" "$explicit"
 }
 
+# Hotfixes may coexist with an open release and with other hotfixes.
+start_hotfix() {
+  start_preflight
+  start_require_remote_branch "$GF_MAIN_BRANCH"
+  start_versioned_branch hotfix "$GF_MAIN_BRANCH" patch
+}
+
 start_assert_no_open_release() {
   local name open=''
   while IFS= read -r name; do
@@ -143,14 +153,24 @@ EOF
     die "could not commit the version bump on '${branch}'"
   fi
 
-  git_push_new "$branch" ||
+  if ! git_push_new "$branch"; then
+    if [ "$type" = hotfix ] && start_remote_has_branch "$branch"; then
+      start_abandon_branch "$original" "$branch"
+      die "'${branch}' was created on '${remote}' meanwhile; run 'gitflow start hotfix' again"
+    fi
     die "could not push '${branch}' to '${remote}'; the branch was kept locally, push it with 'git push -u ${remote} ${branch}'"
+  fi
 
   info "Created '${branch}' from '${base}' with version ${next} and pushed it to '${remote}'."
   case "$type" in
     release) info "When the release is ready, run 'gitflow finish'." ;;
     hotfix) info "When the fix is ready, run 'gitflow finish'." ;;
   esac
+}
+
+# Asks the remote itself: the fetched refs predate the rejected push.
+start_remote_has_branch() {
+  git ls-remote --exit-code --heads "$(git_remote_name)" "refs/heads/$1" >/dev/null 2>&1
 }
 
 # The tree was clean before the branch was created, so a hard reset only
