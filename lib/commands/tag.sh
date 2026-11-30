@@ -1,0 +1,55 @@
+# shellcheck shell=bash
+# gitflow tag: tag the main branch HEAD with the version of its committed version file.
+
+cmd_tag() {
+  [ "$#" -eq 0 ] || usage_error "usage: gitflow tag"
+
+  config_load
+  git_assert_repo
+  git_assert_remote
+
+  local branch
+  branch="$(git_current_branch)"
+  [ "$branch" = "$GF_MAIN_BRANCH" ] ||
+    die "'tag' must run on '${GF_MAIN_BRANCH}' (current: '${branch}')"
+
+  git_fetch
+  adapter_detect
+
+  local version tag remote head
+  version="$(tag_committed_version)"
+  tag="${GF_TAG_PREFIX}${version}"
+  remote="$(git_remote_name)"
+  head="$(git rev-parse HEAD)"
+
+  if git show-ref --verify --quiet "refs/tags/${tag}"; then
+    [ "$(git rev-parse "${tag}^{commit}")" = "$head" ] ||
+      die "tag '${tag}' already exists on a different commit"
+    if [ -z "$(git ls-remote --tags "$remote" "refs/tags/${tag}")" ]; then
+      tag_push "$tag" "$remote"
+    fi
+    info "Tag '${tag}' already points to HEAD; nothing to do."
+    return 0
+  fi
+
+  git tag -a "$tag" -m "Release ${version}"
+  tag_push "$tag" "$remote"
+  info "Tagged $(git rev-parse --short HEAD) as '${tag}' and pushed it to '${remote}'."
+}
+
+# Reads from HEAD, not the working tree, so uncommitted edits never leak into
+# the tag. Runs in a subshell so the EXIT trap only cleans up its temp dir.
+tag_committed_version() {
+  (
+    local tmpdir
+    tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/gitflow-tag.XXXXXX")" || die "cannot create a temporary directory"
+    trap 'rm -rf "$tmpdir"' EXIT
+    local file="${tmpdir}/${GF_ADAPTER_FILE##*/}"
+    git_show_file HEAD "$GF_ADAPTER_FILE" "$file"
+    adapter_get "$file"
+  )
+}
+
+tag_push() {
+  git push --quiet "$2" "refs/tags/$1" || die "could not push tag '$1' to '$2'"
+}
