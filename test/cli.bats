@@ -21,11 +21,13 @@ setup() {
   [[ "$stderr" == "gitflow: error: unknown command 'frobnicate'"* ]]
 }
 
-@test "no arguments exits 2 with usage on stderr" {
+@test "no arguments exits 2 with the overall usage on stderr" {
   run --separate-stderr gitflow
 
   [ "$status" -eq 2 ]
-  [[ "$stderr" == *"usage: gitflow <command>"* ]]
+  [ -z "$output" ]
+  [[ "$stderr" == *"usage: gitflow <command> [options]"* ]]
+  [[ "$stderr" == *"Run 'gitflow help <command>'"* ]]
 }
 
 @test "works when invoked through a symlink" {
