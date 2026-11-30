@@ -1,0 +1,12 @@
+[tool.poetry]
+name = "sample"
+version = "1.2.0"
+description = "Sample project"
+authors = ["Someone <someone@example.invalid>"]
+
+[tool.poetry.dependencies]
+python = "^3.11"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
