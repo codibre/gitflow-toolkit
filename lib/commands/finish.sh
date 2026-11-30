@@ -1,6 +1,7 @@
 # shellcheck shell=bash
-# gitflow finish: push the current release/hotfix branch and open its
-# pull request into the main branch. Never merges.
+# gitflow finish: push the current branch and open its pull request.
+# release/hotfix go to the main branch; feat/bugfix/chore/docs go to
+# develop. Never merges.
 
 cmd_finish() {
   [ "$#" -eq 0 ] || usage_error "usage: gitflow finish"
@@ -12,13 +13,40 @@ cmd_finish() {
 
   local branch version
   branch="$(git_current_branch)"
+  case "$branch" in
+    feat/?* | bugfix/?* | chore/?* | docs/?*)
+      finish_work "$branch"
+      return
+      ;;
+  esac
   version="$(finish_branch_version "$branch")" ||
-    die "'finish' applies to release/X.Y.Z and hotfix/X.Y.Z branches (current: '${branch}')"
+    die "'finish' applies to release/X.Y.Z, hotfix/X.Y.Z and feat|bugfix|chore|docs/<name> branches (current: '${branch}')"
 
+  finish_publish "$GF_MAIN_BRANCH" "$branch" "chore(release): ${version}" "$(finish_pr_body "$version")" \
+    "Reminder: merge this pull request with a merge commit, then run 'gitflow tag' on '${GF_MAIN_BRANCH}' and 'gitflow sync'."
+}
+
+finish_work() {
+  local branch="$1" remote base subjects
+  remote="$(git_remote_name)"
+  base="${remote}/${GF_DEVELOP_BRANCH}"
+
+  git_fetch
+  git_remote_branch_exists "$GF_DEVELOP_BRANCH" || die "branch '${base}' not found on '${remote}'"
+
+  subjects="$(git log --reverse --format='- %s' "${base}..HEAD")"
+  [ -n "$subjects" ] || die "nothing to finish: '${branch}' has no commits beyond '${base}'"
+
+  local title="${subjects%%$'\n'*}"
+  finish_publish "$GF_DEVELOP_BRANCH" "$branch" "${title#- }" "${subjects}"$'\n\n'"Merge with rebase." \
+    "Reminder: merge this pull request with rebase."
+}
+
+finish_publish() {
+  local base="$1" branch="$2" title="$3" body="$4" reminder="$5"
   git_push_new "$branch" || die "could not push '${branch}' to '$(git_remote_name)'"
-
-  pr_open "$GF_MAIN_BRANCH" "$branch" "chore(release): ${version}" "$(finish_pr_body "$version")"
-  info "Reminder: merge this pull request with a merge commit, then run 'gitflow tag' on '${GF_MAIN_BRANCH}' and 'gitflow sync'."
+  pr_open "$base" "$branch" "$title" "$body"
+  info "$reminder"
 }
 
 finish_branch_version() {
