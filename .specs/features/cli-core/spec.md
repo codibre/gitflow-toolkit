@@ -111,7 +111,7 @@ Teams following git-flow rely on memory and manual steps: picking the base branc
 
 **Acceptance Criteria**:
 
-1. WHEN computing the next version THEN the system SHALL take as current the highest of: the version file on the base branch, tags matching `<tag_prefix>X.Y.Z`, and remote `release/X.Y.Z` / `hotfix/X.Y.Z` branches.
+1. WHEN computing the next version THEN the system SHALL take as current the highest of: the version file on the base branch, tags matching `<tag_prefix>X.Y.Z`, remote `hotfix/X.Y.Z` branches and, for release versions only, remote `release/X.Y.Z` branches (a hotfix patches the released version, so an open release must not move it to the next minor).
 2. WHEN the version file is lower than another source THEN the system SHALL print a warning naming both values.
 3. WHEN no tag or branch exists THEN the system SHALL use the version file alone.
 4. WHEN comparing versions THEN the system SHALL compare numerically (`1.10.0` > `1.9.0`).
