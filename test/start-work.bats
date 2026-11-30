@@ -242,13 +242,10 @@ push_commit_to_remote_develop() {
   assert_no_branch feat/login-form
 }
 
-@test "start release and hotfix are not implemented yet" {
+@test "start hotfix is not implemented yet" {
   create_scenario
 
-  local type
-  for type in release hotfix; do
-    run --separate-stderr gitflow start "$type"
-    [ "$status" -eq 1 ]
-    [ "$stderr" = "gitflow: error: 'start ${type}' is not implemented yet" ]
-  done
+  run --separate-stderr gitflow start hotfix
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "gitflow: error: 'start hotfix' is not implemented yet" ]
 }
