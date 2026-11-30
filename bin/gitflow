@@ -26,13 +26,20 @@ for module in "${GITFLOW_ROOT}"/lib/*.sh "${GITFLOW_ROOT}"/lib/commands/*.sh; do
 done
 unset module
 
-print_usage() {
-  printf 'usage: gitflow <command> [args]\n' >&2
+# True when -h or --help appears among the arguments.
+wants_help() {
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      -h | --help) return 0 ;;
+    esac
+  done
+  return 1
 }
 
 main() {
   if [ "$#" -eq 0 ]; then
-    print_usage
+    help_overall >&2
     exit 2
   fi
 
@@ -40,10 +47,16 @@ main() {
   shift
   case "$cmd" in
     --version) cat "${GITFLOW_ROOT}/VERSION" ;;
+    -h | --help) help_overall ;;
     *)
       local command_re='^[a-z]+$'
       if [[ "$cmd" =~ $command_re ]] && [ -f "${GITFLOW_ROOT}/lib/commands/${cmd}.sh" ]; then
-        "cmd_${cmd}" "$@"
+        # Help is answered before the command runs, so it needs no repository.
+        if wants_help "$@"; then
+          help_command "$cmd"
+        else
+          "cmd_${cmd}" "$@"
+        fi
       else
         usage_error "unknown command '${cmd}'"
       fi

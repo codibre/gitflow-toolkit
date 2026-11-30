@@ -60,6 +60,8 @@ gitflow tag
 gitflow --version
 ```
 
+Help: `gitflow help` (or `gitflow --help`) lists the commands; `gitflow help <command>` or `gitflow <command> --help` describes one command and its options.
+
 Commands that create branches or push require a git repository with the configured remote and a clean working tree. Branch-creating commands fetch the remote first and always branch from the remote-tracking base, never from a stale local copy. Exit codes: `0` success, `1` failure, `2` usage error.
 
 **The toolkit never merges.** It creates branches, commits version bumps, pushes and opens pull requests; merging is up to you and your host's rules.
