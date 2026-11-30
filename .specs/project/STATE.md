@@ -1,7 +1,7 @@
 # State
 
 **Last Updated:** 2026-11-30
-**Current Work:** cli-core — Design (awaiting approval)
+**Current Work:** cli-core — Tasks (awaiting approval)
 
 ---
 
@@ -48,6 +48,13 @@
 **Reason:** Pushing claims the version; skipping keeps urgent hotfixes unblocked; the rest keeps v1 small and predictable.
 **Trade-off:** Repos on pre-release versions cannot use v1.
 **Impact:** See spec REL, HOT, ADAPT requirements.
+
+### AD-007: Text adapter in v1 (2026-11-30)
+
+**Decision:** Ship a `text` adapter (plain `VERSION` file) in v1; the toolkit's own version lives in `VERSION`.
+**Reason:** Lets the toolkit release itself with its own flow and covers manifest-less projects.
+**Trade-off:** One more adapter to maintain (pure bash, small).
+**Impact:** ADAPT-08; detection now considers three files.
 
 ---
 

@@ -15,5 +15,5 @@
 ## Later (not committed)
 
 - Package-manager distribution (npm, pipx).
-- More version adapters (e.g. plain `VERSION` file, Cargo, Maven/Gradle).
+- More version adapters (e.g. Cargo, Maven/Gradle).
 - Pre-release versions.
