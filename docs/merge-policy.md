@@ -31,9 +31,12 @@ Short-lived history stays linear; merge commits appear only at release points. `
 
 In the repository's general settings, allow both **merge commits** and **rebase merging**. Squash merging can be disabled. Rulesets can only narrow the methods allowed by the repository, never add one.
 
+Also enable **automatically delete head branches**. The toolkit treats every `release/*` branch on the remote as an open release, so a release branch left behind after its merge blocks the next `gitflow start release` and makes `gitflow sync` target it instead of `develop`. Without this setting, delete merged `release/*` and `hotfix/*` branches by hand.
+
 ```sh
 gh api --method PATCH repos/OWNER/REPO \
-  -F allow_merge_commit=true -F allow_rebase_merge=true -F allow_squash_merge=false
+  -F allow_merge_commit=true -F allow_rebase_merge=true -F allow_squash_merge=false \
+  -F delete_branch_on_merge=true
 ```
 
 ### Rulesets
@@ -68,11 +71,11 @@ Branch rulesets can restrict the merge methods per target branch with `allowed_m
 }
 ```
 
-`develop` accepts rebase only:
+`develop` accepts rebase and merge commits. Rulesets choose the allowed methods by target branch only, so `develop` must also accept merge commits for the back-merge pull requests opened by `gitflow sync` (`main` → `develop`). Work branches are still rebased by convention: the pull request body and the `gitflow finish` reminder say so.
 
 ```json
 {
-  "name": "develop: rebase only",
+  "name": "develop: rebase (merge commit for back-merges)",
   "target": "branch",
   "enforcement": "active",
   "conditions": {
@@ -89,7 +92,7 @@ Branch rulesets can restrict the merge methods per target branch with `allowed_m
         "require_code_owner_review": false,
         "require_last_push_approval": false,
         "required_review_thread_resolution": true,
-        "allowed_merge_methods": ["rebase"]
+        "allowed_merge_methods": ["merge", "rebase"]
       }
     }
   ]
@@ -119,10 +122,11 @@ Use your configured branch names if they differ from `main` and `develop`.
 
 ### Back-merges into `develop`
 
-Rulesets choose the allowed methods by target branch only, not by source branch. With `develop` restricted to rebase, the back-merge pull request opened by `gitflow sync` (`main` → `develop`) cannot be merged with a merge commit. Choose one:
+The example above allows both methods on `develop`. If you prefer `develop` to accept rebase only, add a `bypass_actors` entry for the people who merge back-merges instead, so they can still use a merge commit.
 
-- Allow both methods on `develop` (`"allowed_merge_methods": ["merge", "rebase"]`) and rely on review to pick merge commit for back-merges only.
-- Keep `develop` rebase-only and add a `bypass_actors` entry for the people who merge back-merges.
+### Back-merging into an open release
+
+When a hotfix ships while a release is open, `gitflow sync` targets that `release/*` branch. Both branches changed the version file (for example `1.5.1` on `main` and `1.6.0` on the release), so the back-merge conflicts on it. Resolve the conflict by keeping the release's version.
 
 ### `release/*` and `hotfix/*`
 
