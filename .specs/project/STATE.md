@@ -79,7 +79,7 @@
 
 ### AD-011: CI on macOS is informative, not required (2026-11-30)
 
-**Decision:** Only `check (ubuntu-latest)` is a required status check; `check (macos-latest)` (bash 3.2) still runs on every PR. Jobs time out after 3 minutes.
+**Decision:** Only `check (ubuntu-latest)` is a required status check; `check (macos-latest)` (bash 3.2) still runs on every PR. Jobs time out after 10 minutes (3 minutes was too short for the macOS run once the suite grew).
 **Reason:** macOS runners sat in the queue and were cancelled without starting, blocking merges.
 **Trade-off:** A bash 3.2 regression can be merged; confirm the macOS job is green before every release.
 **Impact:** Release checklist must include a green macOS run on the release branch.
