@@ -101,7 +101,8 @@ The current version is the highest of: the version file on the base branch, tags
 ## Typical cycle
 
 ```sh
-gitflow start feat login-form        # work, commit, open a PR into develop, rebase-merge it
+gitflow start feat login-form        # work and commit
+gitflow finish                       # PR feat/login-form -> develop; rebase-merge it
 gitflow start release                # release/1.5.0 with the bump commit, pushed
                                      # stabilize: commit fixes directly on release/1.5.0
 gitflow finish                       # PR release/1.5.0 -> main; merge it with a merge commit
@@ -153,6 +154,8 @@ Writes are byte-preserving: only the version value changes, keeping formatting, 
 ## Merge policy
 
 Rebase short-lived branches (`feat/*`, `bugfix/*`, `chore/*`, `docs/*`) into `develop` or `release/*`. Use a merge commit for `release/*` and `hotfix/*` into `main` and for back-merges from `main`, so `main` and `develop` keep a shared history. See [docs/merge-policy.md](docs/merge-policy.md) for the rationale and the GitHub rulesets that enforce it.
+
+Delete `release/*` and `hotfix/*` branches once they are merged (on GitHub, enable "Automatically delete head branches"): the toolkit treats any `release/*` on the remote as an open release. When `gitflow sync` back-merges a hotfix into an open release, the version file conflicts; keep the release's version.
 
 ## CI tagging example
 
