@@ -1,0 +1,12 @@
+[tool.other]
+version = "9.9.9"
+
+[project]
+name = "sample"
+version = "1.2.0"
+
+[[tool.plugins]]
+version = "1.2.0"
+
+[tool.poetry.dependencies]
+version = "1.2.0"
