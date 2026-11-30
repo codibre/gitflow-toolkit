@@ -160,17 +160,18 @@ reminder() {
   ! grep -q '^pr	create' "$GH_STUB_LOG"
 }
 
-@test "finish on a non release or hotfix branch exits 1 and pushes nothing" {
+@test "finish on an unsupported branch exits 1 and pushes nothing" {
   local branch
-  for branch in feat/x develop release/next hotfix/1.0 release/v1.5.0; do
+  for branch in main develop release/next hotfix/1.0 release/v1.5.0 feature/x fix/x; do
     git switch --quiet -C "$branch" develop
+    git commit --quiet --allow-empty -m "chore: work on ${branch}"
     with_gh_stub finish
     [ "$status" -eq 1 ]
     [ -z "$output" ]
-    [ "$stderr" = "gitflow: error: 'finish' applies to release/X.Y.Z and hotfix/X.Y.Z branches (current: '${branch}')" ]
+    [ "$stderr" = "gitflow: error: 'finish' applies to release/X.Y.Z, hotfix/X.Y.Z and feat|bugfix|chore|docs/<name> branches (current: '${branch}')" ]
   done
   [ ! -e "$GH_STUB_LOG" ]
-  [ -z "$(git ls-remote --heads origin 'feat/*' 'release/*' 'hotfix/*')" ]
+  [ -z "$(git ls-remote --heads origin 'feature/*' 'fix/*' 'release/*' 'hotfix/*')" ]
 }
 
 @test "dirty working tree exits 1 and pushes nothing" {
@@ -219,4 +220,122 @@ reminder() {
 
   [ "$status" -eq 1 ]
   [ "$stderr" = "gitflow: error: remote 'origin' not found" ]
+}
+
+# Work branches: pull requests into develop, merged with rebase.
+
+work_reminder() {
+  printf '%s' "Reminder: merge this pull request with rebase."
+}
+
+start_work_branch() {
+  local branch="$1" base="$2" subject
+  shift 2
+  git switch --quiet -c "$branch" "$base"
+  for subject in "$@"; do
+    git commit --quiet --allow-empty -m "$subject"
+  done
+}
+
+assert_work_pr_requested() {
+  local branch="$1" develop="$2" title="$3" body="$4"
+  [ "$(sed -n '1p' "$GH_STUB_LOG")" = "$(gh_log_line auth status)" ]
+  [ "$(sed -n '2p' "$GH_STUB_LOG")" = "$(gh_log_line pr list --head "$branch" --base "$develop" --state open --json url --jq '.[0].url')" ]
+  [ "$(sed -n '3p' "$GH_STUB_LOG")" = "$(gh_log_line pr create --base "$develop" --head "$branch" --title "$title" --body "$body")" ]
+  [ "$(wc -l <"$GH_STUB_LOG" | tr -d ' ')" -eq 3 ]
+}
+
+@test "finish on feat/<name> pushes it and opens a pull request to develop" {
+  start_work_branch feat/x develop "feat(cli): add the thing" "fix(cli): handle the edge"
+  local develop_before
+  develop_before="$(remote_sha develop)"
+
+  with_gh_stub finish
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '%s\n%s' "Pull request opened: https://github.com/o/r/pull/1" "$(work_reminder)")" ]
+  [ -z "$stderr" ]
+  assert_work_pr_requested feat/x develop "feat(cli): add the thing" \
+    '- feat(cli): add the thing\n- fix(cli): handle the edge\n\nMerge with rebase.'
+  [ "$(remote_sha feat/x)" = "$(git rev-parse HEAD)" ]
+  [ "$(remote_sha develop)" = "$develop_before" ]
+}
+
+@test "finish on bugfix, chore and docs branches opens a pull request to develop" {
+  local kind
+  for kind in bugfix chore docs; do
+    rm -f "$GH_STUB_LOG"
+    start_work_branch "${kind}/y" develop "${kind}: only change"
+
+    with_gh_stub finish
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(printf '%s\n%s' "Pull request opened: https://github.com/o/r/pull/1" "$(work_reminder)")" ]
+    [ -z "$stderr" ]
+    assert_work_pr_requested "${kind}/y" develop "${kind}: only change" "- ${kind}: only change\\n\\nMerge with rebase."
+    [ "$(remote_sha "${kind}/y")" = "$(git rev-parse HEAD)" ]
+  done
+}
+
+@test "finish on a work branch without commits beyond develop exits 1 and pushes nothing" {
+  git switch --quiet -c feat/empty develop
+
+  with_gh_stub finish
+
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+  [ "$stderr" = "gitflow: error: nothing to finish: 'feat/empty' has no commits beyond 'origin/develop'" ]
+  [ -z "$(remote_sha feat/empty)" ]
+  [ ! -e "$GH_STUB_LOG" ]
+}
+
+@test "finish on a work branch compares with the fetched remote develop" {
+  start_work_branch feat/x develop "feat: already merged"
+  git push --quiet origin feat/x:develop
+  git fetch --quiet origin
+  git update-ref refs/remotes/origin/develop "$(git rev-parse HEAD~1)"
+
+  with_gh_stub finish
+
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "gitflow: error: nothing to finish: 'feat/x' has no commits beyond 'origin/develop'" ]
+  [ ! -e "$GH_STUB_LOG" ]
+}
+
+@test "finish on a work branch exits 1 when the remote develop is missing" {
+  start_work_branch feat/x develop "feat: something"
+  git push --quiet origin --delete develop
+
+  with_gh_stub finish
+
+  [ "$status" -eq 1 ]
+  [ -z "$output" ]
+  [ "$stderr" = "gitflow: error: branch 'origin/develop' not found on 'origin'" ]
+  [ -z "$(remote_sha feat/x)" ]
+  [ ! -e "$GH_STUB_LOG" ]
+}
+
+@test "finish on a work branch without gh pushes and prints the branch pair" {
+  start_work_branch feat/x develop "feat: something"
+
+  without_gh finish
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '%s\n%s' "Open a pull request from 'feat/x' into 'develop' on your git host." "$(work_reminder)")" ]
+  [ -z "$stderr" ]
+  [ "$(remote_sha feat/x)" = "$(git rev-parse HEAD)" ]
+}
+
+@test "config develop_branch is honoured as the base of work branch pull requests" {
+  printf 'develop_branch=dev\n' >.gitflow-toolkit
+  git add .gitflow-toolkit
+  git commit --quiet -m "chore: configure gitflow"
+  git push --quiet origin main:dev
+  start_work_branch docs/readme HEAD "docs: explain the flow"
+
+  with_gh_stub finish
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '%s\n%s' "Pull request opened: https://github.com/o/r/pull/1" "$(work_reminder)")" ]
+  assert_work_pr_requested docs/readme dev "docs: explain the flow" '- docs: explain the flow\n\nMerge with rebase.'
 }
