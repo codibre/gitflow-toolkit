@@ -235,7 +235,10 @@ EOF
   run_config_load
 
   [ "$status" -eq 1 ]
-  [ "$stderr" = "gitflow: error: ${SCENARIO_WORK}/.gitflow-toolkit:1: invalid develop_branch '@{-1}': not a valid branch name" ]
+  # git reports the physical path (macOS: /var is a symlink to /private/var).
+  local root
+  root="$(git rev-parse --show-toplevel)"
+  [ "$stderr" = "gitflow: error: ${root}/.gitflow-toolkit:1: invalid develop_branch '@{-1}': not a valid branch name" ]
 }
 
 @test "invalid remote fails naming the line" {
