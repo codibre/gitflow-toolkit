@@ -2,7 +2,7 @@
 
 ## Problem Statement
 
-Teams following git-flow rely on memory and manual steps: picking the base branch, naming the branch, bumping the version file, choosing the next version number, and opening the release and back-merge pull requests. Each manual step drifts across people and repositories, and concurrent hotfixes can claim the same version. This feature delivers the CLI that automates those steps for any repository whose version lives in `package.json` or `pyproject.toml`.
+Teams following git-flow rely on memory and manual steps: picking the base branch, naming the branch, bumping the version file, choosing the next version number, and opening the release and back-merge pull requests. Each manual step drifts across people and repositories, and concurrent hotfixes can claim the same version. This feature delivers the CLI that automates those steps for any repository whose version lives in `package.json`, `pyproject.toml` or a plain `VERSION` file.
 
 ## Goals
 
@@ -48,7 +48,7 @@ Teams following git-flow rely on memory and manual steps: picking the base branc
 
 ### P1: Version adapters ⭐ MVP
 
-**User Story**: As a maintainer of a Node.js or Python project, I want the toolkit to read and write my project version in its native file, so that bumps need no manual edit.
+**User Story**: As a maintainer of a Node.js, Python or manifest-less project, I want the toolkit to read and write my project version in its native file, so that bumps need no manual edit.
 
 **Why P1**: Release and hotfix depend on reading and writing the version.
 
@@ -57,10 +57,11 @@ Teams following git-flow rely on memory and manual steps: picking the base branc
 1. WHEN the repo has `package.json` THEN the `node` adapter SHALL read its `version` and write a new one, also updating `package-lock.json` (root `version` and `packages[""].version`) when that file exists.
 2. WHEN the repo has `pyproject.toml` with `[project].version` or `[tool.poetry].version` THEN the `python` adapter SHALL read and write that value, changing only that line.
 3. WHEN no adapter is configured THEN the system SHALL auto-detect it from the files present at the version root.
-4. WHEN both files exist and no adapter is configured THEN the system SHALL exit non-zero asking to set `version_adapter`.
+4. WHEN more than one of `package.json`, `pyproject.toml` and `VERSION` exists and no adapter is configured THEN the system SHALL exit non-zero asking to set `version_adapter`.
 5. WHEN the version is not a plain `X.Y.Z` THEN the system SHALL exit non-zero showing the value found.
 6. WHEN writing a version THEN the adapter SHALL keep the rest of the file byte-for-byte (formatting, key order, comments, final newline).
 7. WHEN the adapter's runtime (`node` or `python3`) is not available THEN the system SHALL exit non-zero naming the missing runtime.
+8. WHEN the repo has a `VERSION` file (or `version_adapter=text`) THEN the `text` adapter SHALL read and write a file whose only content is `X.Y.Z`, preserving the presence or absence of the final newline.
 
 **Independent Test**: Run the adapter's `get` and `set 1.2.3` on fixture files and diff them against expected output.
 
@@ -243,22 +244,22 @@ Teams following git-flow rely on memory and manual steps: picking the base branc
 
 | Requirement ID | Story | Phase | Status |
 | --- | --- | --- | --- |
-| START-01..07 | P1: Start a work branch | Design | Pending |
-| ADAPT-01..07 | P1: Version adapters | Design | Pending |
-| REL-01..06 | P1: Start a release | Design | Pending |
-| HOT-01..04 | P1: Start a hotfix | Design | Pending |
-| VER-01..04 | P1: Version resolution | Design | Pending |
-| FIN-01..06 | P1: Finish a release or hotfix | Design | Pending |
-| TAG-01..04 | P1: Tag the released version | Design | Pending |
-| CONF-01..04 | P1: Configuration | Design | Pending |
-| SYNC-01..05 | P2: Back-merge with sync | - | Pending |
-| HELP-01..03 | P2: Help and discoverability | - | Pending |
-| DOCS-01..02 | P2: Merge-policy documentation | - | Pending |
-| WFIN-01 | P3: finish for work branches | - | Pending |
+| START-01..07 | P1: Start a work branch | Tasks | In Tasks |
+| ADAPT-01..08 | P1: Version adapters | Tasks | In Tasks |
+| REL-01..06 | P1: Start a release | Tasks | In Tasks |
+| HOT-01..04 | P1: Start a hotfix | Tasks | In Tasks |
+| VER-01..04 | P1: Version resolution | Tasks | In Tasks |
+| FIN-01..06 | P1: Finish a release or hotfix | Tasks | In Tasks |
+| TAG-01..04 | P1: Tag the released version | Tasks | In Tasks |
+| CONF-01..04 | P1: Configuration | Tasks | In Tasks |
+| SYNC-01..05 | P2: Back-merge with sync | Tasks | In Tasks |
+| HELP-01..03 | P2: Help and discoverability | Tasks | In Tasks |
+| DOCS-01..02 | P2: Merge-policy documentation | Tasks | In Tasks |
+| WFIN-01 | P3: finish for work branches | Tasks | In Tasks |
 
 IDs map to the acceptance criteria numbers of each story (e.g. `REL-03` = Start a release, criterion 3).
 
-**Coverage:** 53 requirements, 0 mapped to tasks.
+**Coverage:** 54 requirements, 54 mapped to tasks (see tasks.md).
 
 ---
 

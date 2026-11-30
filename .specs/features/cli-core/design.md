@@ -1,7 +1,7 @@
 # CLI Core Design
 
 **Spec**: `.specs/features/cli-core/spec.md`
-**Status**: Draft
+**Status**: Approved
 
 ---
 
@@ -32,6 +32,7 @@ graph TD
 
     ADAPTER --> NODE[adapters/node]
     ADAPTER --> PY[adapters/python]
+    ADAPTER --> TXT[adapters/text]
 
     ALL[every module] -.-> CORE[lib/core.sh + lib/config.sh]
 ```
@@ -87,9 +88,10 @@ lib/pr.sh                    # gh integration and no-gh fallback
 lib/commands/{start,finish,sync,tag,help}.sh
 adapters/node                # executable (bash shim) + adapters/node.js
 adapters/python              # executable (python3 script)
+adapters/text                # executable (bash)
 test/*.bats                  # one file per module/command
 test/helpers/                # temp repos, gh stub, fixtures loader
-test/fixtures/{node,python}/ # version files and expected outputs
+test/fixtures/{node,python,text}/ # version files and expected outputs
 docs/merge-policy.md         # P2: merge methods and rulesets
 VERSION                      # the toolkit's own version
 ```
@@ -118,7 +120,7 @@ VERSION                      # the toolkit's own version
 
 - **Purpose**: Load `.gitflow-toolkit` from the repo root into `GF_*` variables (CONF-01..04).
 - **Interfaces**: `config_load` sets `GF_MAIN_BRANCH`, `GF_DEVELOP_BRANCH`, `GF_REMOTE`, `GF_TAG_PREFIX`, `GF_VERSION_ADAPTER`, `GF_VERSION_FILE`.
-- **Notes**: Read line by line with `while IFS= read -r`; accepts blank lines, `#` comments and `key=value` with optional trailing `# comment`; trims whitespace; unknown key or malformed line → `die` with line number. Values are validated (branch names via `git check-ref-format --branch`, adapter in `auto|node|python`). Never `source`d.
+- **Notes**: Read line by line with `while IFS= read -r`; accepts blank lines, `#` comments and `key=value` with optional trailing `# comment`; trims whitespace; unknown key or malformed line → `die` with line number. Values are validated (branch names via `git check-ref-format --branch`, adapter in `auto|node|python|text`). Never `source`d.
 
 ### lib/git.sh
 
@@ -152,7 +154,7 @@ VERSION                      # the toolkit's own version
 
 - **Purpose**: Choose and call the version adapter (ADAPT-03/04).
 - **Interfaces**: `adapter_detect` (honours `GF_VERSION_ADAPTER`/`GF_VERSION_FILE`), `adapter_get <file>`, `adapter_set <file> <version>` (prints touched paths, one per line).
-- **Detection**: `package.json` → node; `pyproject.toml` → python; both → `die` asking for `version_adapter`; none → `die`.
+- **Detection**: `package.json` → node; `pyproject.toml` → python; `VERSION` → text; more than one → `die` asking for `version_adapter`; none → `die`.
 
 ### Adapter contract (adapters/<name>)
 
@@ -177,6 +179,12 @@ any failure                                      → message on stderr, exit non
 - `python3` script; requires 3.11+ (`tomllib`), checked at start.
 - `get`: `tomllib` reads `[project].version` and `[tool.poetry].version`; if both exist they must be equal; `dynamic` version → error.
 - `set`: reads bytes, walks lines tracking the current table header, replaces only the `version = "…"` line inside the target table(s), preserving quote style, spacing, inline comment and line endings. Re-parses the result with `tomllib` and checks the new value before writing.
+
+#### adapters/text
+
+- Pure bash, no runtime. Default file `VERSION`.
+- `get`: content must be exactly `X.Y.Z` with an optional final newline (LF or CRLF).
+- `set`: writes the new version keeping the original line ending, or none if the file had none.
 
 ### lib/pr.sh
 
@@ -208,7 +216,7 @@ Configuration (`.gitflow-toolkit`, all optional):
 | `develop_branch` | `develop` | same |
 | `remote` | `origin` | must exist in `git remote` |
 | `tag_prefix` | `v` | `^[A-Za-z0-9._/-]*$` |
-| `version_adapter` | `auto` | `auto\|node\|python` |
+| `version_adapter` | `auto` | `auto\|node\|python\|text` |
 | `version_file` | adapter default | relative path inside the repo, no `..` |
 
 Commit and PR texts:
@@ -257,10 +265,4 @@ All mutations happen after every check passes; `start` records the original bran
 | Python write strategy | Table-aware line edit + `tomllib` re-validation | No third-party TOML writer on a vanilla Python |
 | Reading the base version | `git show <remote>/<base>:<file>` to a temp file | Works without checking out the base branch |
 | Bats distribution | Installed in CI and by developers, not vendored | Keeps submodule consumers free of nested submodules |
-| Toolkit version | Plain `VERSION` file | The toolkit has no `package.json`/`pyproject.toml`; see open point below |
-
----
-
-## Open Point
-
-The toolkit cannot release itself with its own flow, because v1 adapters only read `package.json` and `pyproject.toml`. Proposal: add a tiny `text` adapter (a file holding just `X.Y.Z`, default `VERSION`) to v1. It costs about one task, enables dogfooding, and covers any language without a manifest. Requires adding ADAPT-08 to the spec.
+| Toolkit version | Plain `VERSION` file, managed by the `text` adapter | The toolkit releases itself with its own flow |

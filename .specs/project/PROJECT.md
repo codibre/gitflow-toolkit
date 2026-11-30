@@ -16,7 +16,7 @@
 
 - Language: Bash 3.2+ (the macOS default), on Linux and macOS
 - Runtime dependencies: `git` (2.30+)
-- Version adapters: `node` (Node.js projects), `python3` 3.11+ (`tomllib`)
+- Version adapters: `node` (Node.js projects), `python3` 3.11+ (`tomllib`), `text` (plain `VERSION` file, no runtime)
 
 **Key dependencies (dev only):** `bats-core` (tests), `shellcheck` (lint)
 
@@ -27,7 +27,7 @@
 **v1 includes:**
 
 - `start` for `feat`, `bugfix`, `chore`, `docs`, `release`, `hotfix`
-- Version adapters for Node.js (`package.json`) and Python (`pyproject.toml`)
+- Version adapters for Node.js (`package.json`), Python (`pyproject.toml`) and plain text (`VERSION`)
 - `finish`, `sync` (pull requests only, never merges) and `tag`
 - Per-repository configuration file
 - Documentation of the recommended merge policy and rulesets
