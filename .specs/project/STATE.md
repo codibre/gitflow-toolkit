@@ -1,7 +1,7 @@
 # State
 
 **Last Updated:** 2026-11-30
-**Current Work:** cli-core — phase 4 (T10, T15, T16, T17)
+**Current Work:** cli-core delivered (T1–T21). Next: first release `0.1.0` with the toolkit's own flow, then Milestone 2.
 
 ---
 
@@ -63,6 +63,27 @@
 **Trade-off:** None; VER-01 updated accordingly.
 **Impact:** `resolve_current <ref> [kinds...]`; `resolve_next patch` passes `hotfix` only.
 
+### AD-009: develop accepts merge commits for back-merges (2026-11-30)
+
+**Decision:** The `develop` ruleset allows `merge` and `rebase`; work branches are rebased by convention, back-merges from `main` use a merge commit.
+**Reason:** Rulesets choose merge methods by target branch only, so a rebase-only `develop` cannot take the merge-commit back-merge opened by `gitflow sync`.
+**Trade-off:** Nothing stops a merge commit on a feature PR; the PR body and the `finish` reminder say "Merge with rebase".
+**Impact:** `docs/merge-policy.md` recommends this setup and documents the bypass alternative.
+
+### AD-010: Module autoload and dispatch by command name (2026-11-30)
+
+**Decision:** `bin/gitflow` sources every `lib/*.sh` and `lib/commands/*.sh` and dispatches `gitflow <cmd>` to `cmd_<cmd>` when `lib/commands/<cmd>.sh` exists and `<cmd>` matches `^[a-z]+$`; help is answered before dispatch.
+**Reason:** Parallel command tasks were all editing the same dispatcher lines.
+**Trade-off:** Every module must define functions only (no top-level side effects).
+**Impact:** A new command is a single new file.
+
+### AD-011: CI on macOS is informative, not required (2026-11-30)
+
+**Decision:** Only `check (ubuntu-latest)` is a required status check; `check (macos-latest)` (bash 3.2) still runs on every PR. Jobs time out after 3 minutes.
+**Reason:** macOS runners sat in the queue and were cancelled without starting, blocking merges.
+**Trade-off:** A bash 3.2 regression can be merged; confirm the macOS job is green before every release.
+**Impact:** Release checklist must include a green macOS run on the release branch.
+
 ---
 
 ## Active Blockers
@@ -73,7 +94,19 @@ None.
 
 ## Lessons Learned
 
-None yet.
+### L-001: macOS temp paths are symlinks
+
+**Context:** A config test compared an error path built from `$BATS_TEST_TMPDIR` with the path git printed.
+**Problem:** On macOS `/var` is a symlink to `/private/var`; git reports the physical path, so the test failed only on macOS (#20).
+**Solution:** Compare against `git rev-parse --show-toplevel`.
+**Prevents:** Platform-only test failures on path assertions.
+
+### L-002: Stacked PRs survive rebase merges
+
+**Context:** Branches stacked on an unmerged PR were merged with GitHub's rebase merge after their base.
+**Problem:** Rebase merge rewrites SHAs, so the stacked branch carries a duplicate of the base commit.
+**Solution:** GitHub skipped the already-applied patch when rebasing the stacked PR (#14–#16 over #13); retarget the PR to `develop` after the base merges.
+**Prevents:** Unnecessary waits between dependent PRs.
 
 ---
 
@@ -82,12 +115,16 @@ None yet.
 - [ ] Infer the release increment from conventional commits — Captured during: refinement
 - [ ] npm/pipx distribution — Captured during: refinement
 - [ ] Pre-release versions (`-beta`, `-rc`) — Captured during: cli-core specify
+- [ ] Ignore `release/*` branches already contained in the main branch instead of requiring merged branches to be deleted — Captured during: T20
+- [ ] Resolve the version-file conflict automatically when back-merging a hotfix into an open release — Captured during: T20
+- [ ] Add a `py_compile` step to `make check` for the python adapter — Captured during: T6
 
 ---
 
 ## Todos
 
-None.
+- [ ] Confirm the macOS (bash 3.2) job is green on `develop` before cutting `release/0.1.0`.
+- [ ] Release `0.1.0` with `gitflow start release` on this repository (dogfooding through the `text` adapter and `VERSION`).
 
 ---
 

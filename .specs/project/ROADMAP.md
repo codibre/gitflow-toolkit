@@ -4,7 +4,7 @@
 
 | Feature | Spec | Status |
 | --- | --- | --- |
-| CLI core (start, version adapters, finish, sync, tag, config) | [features/cli-core/spec.md](../features/cli-core/spec.md) | Specify |
+| CLI core (start, version adapters, finish, sync, tag, help, config) | [features/cli-core/spec.md](../features/cli-core/spec.md) | Done — pending release `0.1.0` |
 
 ## Milestone 2 — adoption helpers (candidates)
 
