@@ -46,7 +46,7 @@ Policy:
 | `release/*` → `main`, `hotfix/*` → `main` | merge commit |
 | back-merge `main` → `develop` (or the open `release/*`) | merge commit |
 
-Short-lived history stays linear; merge commits appear only at release points. On GitHub this can be enforced with rulesets (`allowed_merge_methods` per target branch). The toolkit will document the recommended rulesets.
+Short-lived history stays linear; merge commits appear only at release points. On GitHub this can be enforced with rulesets (`allowed_merge_methods` per target branch); see [merge-policy.md](merge-policy.md) for the rationale and the recommended rulesets.
 
 ## Versioning
 

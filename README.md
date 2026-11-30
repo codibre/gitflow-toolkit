@@ -3,32 +3,199 @@
 A small, language-agnostic CLI that enforces a [git-flow](https://nvie.com/posts/a-successful-git-branching-model/) workflow:
 consistent branch names, automatic version bumps on release and hotfix branches, and tagging on the main branch.
 
-> **Status:** design phase. No code has been released yet. See [docs/design.md](docs/design.md).
+> **Status:** in development. No release has been published yet. See [docs/design.md](docs/design.md).
 
 ## Goals
 
 - **Only `git` and `bash` required.** Optional integrations (such as the GitHub CLI) are used when available.
-- **Language-agnostic.** Versions are read and written through adapters. Initial adapters: Node.js (`package.json`) and Python (`pyproject.toml`).
+- **Language-agnostic.** Versions are read and written through adapters: Node.js (`package.json`), Python (`pyproject.toml`) and plain text (`VERSION`).
 - **Convention over configuration.** Market-standard defaults, overridable per repository through a single config file.
 - **Opinionated only about the flow**, not about your build, CI or deployment.
 
-## Planned commands
+## Requirements
 
-```sh
-gitflow start feat <name>      # feat/<name> from develop
-gitflow start bugfix <name>    # bugfix/<name> from develop
-gitflow start chore <name>     # chore/<name> from develop
-gitflow start docs <name>      # docs/<name> from develop
-gitflow start release          # release/X.Y.0 from develop, minor bump commit
-gitflow start hotfix           # hotfix/X.Y.Z from main, patch bump commit
-gitflow finish                 # opens the pull requests for the current release/hotfix
-gitflow sync                   # back-merge main into develop
-gitflow tag                    # tags main with the current version (meant for CI)
-```
+- `git` 2.30+
+- `bash` 3.2+ (the macOS default works)
+- `node`, only for repositories using the `node` adapter
+- `python3` 3.11+, only for repositories using the `python` adapter
+- Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), authenticated, to open pull requests automatically
 
 ## Installation
 
-Distributed through git only: add it as a submodule or clone it at a tag. Detailed instructions will be added with the first release.
+The toolkit is distributed through git only. Pin it to a release tag.
+
+As a submodule of your repository:
+
+```sh
+git submodule add https://github.com/codibre/gitflow-toolkit.git tools/gitflow-toolkit
+git -C tools/gitflow-toolkit checkout <tag>
+git add tools/gitflow-toolkit && git commit -m "chore: add gitflow-toolkit"
+```
+
+Or as a standalone clone:
+
+```sh
+git clone --branch <tag> https://github.com/codibre/gitflow-toolkit.git ~/.local/share/gitflow-toolkit
+```
+
+Then put `bin/gitflow` on your `PATH`, for example with a symlink or an alias:
+
+```sh
+ln -s ~/.local/share/gitflow-toolkit/bin/gitflow ~/.local/bin/gitflow
+# or
+alias gitflow="$HOME/.local/share/gitflow-toolkit/bin/gitflow"
+```
+
+The entry point resolves its own location through symlinks, so it works from any path.
+
+## Usage
+
+```sh
+gitflow start feat|bugfix|chore|docs <name>
+gitflow start release [--major | --version X.Y.Z]
+gitflow start hotfix
+gitflow finish
+gitflow sync
+gitflow tag
+gitflow --version
+```
+
+Commands that create branches or push require a git repository with the configured remote and a clean working tree. Branch-creating commands fetch the remote first and always branch from the remote-tracking base, never from a stale local copy. Exit codes: `0` success, `1` failure, `2` usage error.
+
+**The toolkit never merges.** It creates branches, commits version bumps, pushes and opens pull requests; merging is up to you and your host's rules.
+
+### `gitflow start feat|bugfix|chore|docs <name>`
+
+Creates `<type>/<name>` from the remote `develop` and checks it out. `<name>` must match `^[a-z0-9][a-z0-9._-]*$`; no ticket or ID format is imposed. Fails if the branch already exists locally or on the remote, or if `develop` does not exist on the remote. Nothing is pushed.
+
+### `gitflow start release [--major | --version X.Y.Z]`
+
+Creates `release/X.Y.Z` from the remote `develop` with the next **minor** version (`X.(Y+1).0`), commits the bump as `chore(release): bump version to X.Y.Z` and pushes the branch. `--major` bumps to `(X+1).0.0`; `--version X.Y.Z` uses an explicit version, which must be greater than the current one. Fails if another `release/*` is open on the remote or if the tag for the new version already exists. If the push fails, the local branch is kept.
+
+### `gitflow start hotfix`
+
+Creates `hotfix/X.Y.Z` from the remote `main` with the next **patch** version, commits the bump and pushes the branch. If that version is already taken by a tag or a remote `hotfix/*` branch, it moves on to the next free patch number, so concurrent hotfixes never collide. If the push is rejected because someone created the same branch meanwhile, run the command again.
+
+### `gitflow finish`
+
+On `release/X.Y.Z` or `hotfix/X.Y.Z`: pushes the branch and opens a pull request into `main` titled `chore(release): X.Y.Z`. If a pull request is already open, prints its URL. Without an authenticated `gh`, prints the compare URL (GitHub remotes) or the source and target branches (other hosts) instead. Reminds you to merge with a merge commit, then to run `gitflow tag` and `gitflow sync`.
+
+### `gitflow sync`
+
+Opens the back-merge pull request from `main` into `develop` (or into the open `release/*`, if any), titled `chore(release): back-merge main into <target>`. Prints that nothing needs syncing when the target already contains `main`. Works only with remote refs and never pushes, so it can run from any branch. Same `gh` fallback and merge-commit reminder as `finish`.
+
+### `gitflow tag`
+
+On `main`: reads the version from the version file committed at `HEAD`, creates the annotated tag `<tag_prefix>X.Y.Z` (message `Release X.Y.Z`) and pushes it. Does nothing if the tag already points to `HEAD`; fails if it exists on another commit. Meant to run in CI after a release or hotfix is merged.
+
+### `gitflow --version`
+
+Prints the toolkit version.
+
+### Version resolution
+
+The current version is the highest of: the version file on the base branch, tags matching `<tag_prefix>X.Y.Z`, remote `hotfix/X.Y.Z` branches and, for releases only, remote `release/X.Y.Z` branches. A warning is printed when the version file is behind another source. Versions must be plain `X.Y.Z` (no pre-release or build metadata) and are compared numerically.
+
+## Typical cycle
+
+```sh
+gitflow start feat login-form        # work, commit, open a PR into develop, rebase-merge it
+gitflow start release                # release/1.5.0 with the bump commit, pushed
+                                     # stabilize: commit fixes directly on release/1.5.0
+gitflow finish                       # PR release/1.5.0 -> main; merge it with a merge commit
+gitflow tag                          # on main (usually in CI): tags v1.5.0
+gitflow sync                         # PR main -> develop; merge it with a merge commit
+
+gitflow start hotfix                 # hotfix/1.5.1 from main, pushed
+gitflow finish                       # PR hotfix/1.5.1 -> main; merge commit
+gitflow tag                          # v1.5.1
+gitflow sync                         # back-merge into develop (or the open release/*)
+```
+
+## Configuration
+
+An optional `.gitflow-toolkit` file at the repository root overrides the defaults:
+
+```ini
+main_branch=main        # e.g. master
+develop_branch=develop
+remote=origin
+tag_prefix=v            # may be empty for tags like 1.5.0
+version_adapter=auto    # auto | node | python | text
+version_file=           # optional path relative to the repo root, e.g. packages/app/package.json
+```
+
+| Key | Default |
+| --- | --- |
+| `main_branch` | `main` |
+| `develop_branch` | `develop` |
+| `remote` | `origin` |
+| `tag_prefix` | `v` |
+| `version_adapter` | `auto` |
+| `version_file` | the adapter's default file at the repo root |
+
+The file is parsed as `key=value` data and is never executed. Blank lines and lines starting with `#` are ignored; an inline comment needs whitespace before `#`. Unknown keys, malformed lines and invalid values are errors that name the offending line.
+
+## Version adapters
+
+| Adapter | File | Runtime | Notes |
+| --- | --- | --- | --- |
+| `node` | `package.json` | `node` | Also updates `package-lock.json` (root `version` and `packages[""].version`) when present. |
+| `python` | `pyproject.toml` | `python3` 3.11+ | `[project].version` (PEP 621) or `[tool.poetry].version`; if both exist they must be equal and both are updated. Dynamic versions are not supported. |
+| `text` | `VERSION` | none | The file contains only `X.Y.Z`. |
+
+With `version_adapter=auto`, the adapter is detected from the file present at the repository root (`package.json`, `pyproject.toml` or `VERSION`). If several are present, set `version_adapter`. If `version_file` is set, the adapter is inferred from its file name.
+
+Writes are byte-preserving: only the version value changes, keeping formatting, key order, comments, line endings and the presence or absence of the final newline.
+
+## Merge policy
+
+Rebase short-lived branches (`feat/*`, `bugfix/*`, `chore/*`, `docs/*`) into `develop` or `release/*`. Use a merge commit for `release/*` and `hotfix/*` into `main` and for back-merges from `main`, so `main` and `develop` keep a shared history. See [docs/merge-policy.md](docs/merge-policy.md) for the rationale and the GitHub rulesets that enforce it.
+
+## CI tagging example
+
+Run `gitflow tag` whenever `main` receives a push. A minimal GitHub Actions job (adapt to your CI):
+
+```yaml
+name: tag
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history and tags
+
+      - name: Get gitflow-toolkit
+        run: |
+          # Obtain the toolkit at a pinned tag (submodule, clone, ...) and add its bin/ to PATH, e.g.:
+          # git clone --depth 1 --branch <tag> <toolkit-repository-url> "$RUNNER_TEMP/gitflow-toolkit"
+          echo "$RUNNER_TEMP/gitflow-toolkit/bin" >> "$GITHUB_PATH"
+
+      - name: Tag the release
+        run: |
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.example"
+          gitflow tag
+```
+
+The job needs the version adapter's runtime (`node` or `python3`) when the project uses one, and permission to push tags.
+
+## Contributing
+
+- Run `make check` before opening a pull request: it runs `shellcheck` on every shell file (`make lint`) and the [bats](https://github.com/bats-core/bats-core) suite (`make test`).
+- Shell code must run on bash 3.2. Run the suite under a specific bash with `GITFLOW_TEST_BASH=/bin/bash make test`.
+- Write tests first (TDD: red, green, refactor).
+- Use [Conventional Commits](https://www.conventionalcommits.org/).
+- Start from `develop` (`gitflow start feat <name>`) and open the pull request into `develop`; it is merged with rebase.
 
 ## License
 
