@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Test double for the GitHub CLI. Symlink or copy it as `gh` into a
+# directory on PATH. Each call appends one line to $GH_STUB_LOG: the
+# arguments joined by tabs, with newlines inside an argument written as \n.
+set -euo pipefail
+
+log_call() {
+  local line="" arg
+  for arg in "$@"; do
+    arg="${arg//$'\n'/\\n}"
+    if [ -z "$line" ]; then
+      line="$arg"
+    else
+      line="${line}"$'\t'"${arg}"
+    fi
+  done
+  printf '%s\n' "$line" >>"${GH_STUB_LOG:?GH_STUB_LOG must be set}"
+}
+
+log_call "$@"
+
+case "${1:-} ${2:-}" in
+  "auth status")
+    exit "${GH_STUB_AUTH_STATUS:-0}"
+    ;;
+  "pr list")
+    if [ "${GH_STUB_LIST_STATUS:-0}" -ne 0 ]; then
+      printf 'gh-stub: pr list failed\n' >&2
+      exit "$GH_STUB_LIST_STATUS"
+    fi
+    if [ -n "${GH_STUB_EXISTING_URL:-}" ]; then
+      printf '%s\n' "$GH_STUB_EXISTING_URL"
+    fi
+    ;;
+  "pr create")
+    if [ "${GH_STUB_CREATE_STATUS:-0}" -ne 0 ]; then
+      printf 'gh-stub: pr create failed\n' >&2
+      exit "$GH_STUB_CREATE_STATUS"
+    fi
+    printf '%s\n' "${GH_STUB_CREATE_URL:-https://github.com/o/r/pull/1}"
+    ;;
+  *)
+    printf 'gh-stub: unexpected call: %s\n' "$*" >&2
+    exit 64
+    ;;
+esac
