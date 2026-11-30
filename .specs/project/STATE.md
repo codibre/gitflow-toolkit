@@ -1,7 +1,7 @@
 # State
 
 **Last Updated:** 2026-11-30
-**Current Work:** cli-core — Design
+**Current Work:** cli-core — Design (awaiting approval)
 
 ---
 
