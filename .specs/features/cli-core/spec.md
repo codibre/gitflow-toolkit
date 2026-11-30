@@ -6,10 +6,10 @@ Teams following git-flow rely on memory and manual steps: picking the base branc
 
 ## Goals
 
-- [ ] Every branch created by `gitflow start` uses the correct base and a name that passes the naming rules.
-- [ ] `start release` and `start hotfix` produce exactly one bump commit with the computed version, and the same version can never be claimed twice.
-- [ ] `finish`, `sync` and `tag` cover the end of a release/hotfix without ever merging anything.
-- [ ] The core runs with only `git` and `bash`; a version adapter only needs the runtime of its own ecosystem.
+- [x] Every branch created by `gitflow start` uses the correct base and a name that passes the naming rules.
+- [x] `start release` and `start hotfix` produce exactly one bump commit with the computed version, and the same version can never be claimed twice.
+- [x] `finish`, `sync` and `tag` cover the end of a release/hotfix without ever merging anything.
+- [x] The core runs with only `git` and `bash`; a version adapter only needs the runtime of its own ecosystem.
 
 ## Out of Scope
 
@@ -244,27 +244,27 @@ Teams following git-flow rely on memory and manual steps: picking the base branc
 
 | Requirement ID | Story | Phase | Status |
 | --- | --- | --- | --- |
-| START-01..07 | P1: Start a work branch | Tasks | In Tasks |
-| ADAPT-01..08 | P1: Version adapters | Tasks | In Tasks |
-| REL-01..06 | P1: Start a release | Tasks | In Tasks |
-| HOT-01..04 | P1: Start a hotfix | Tasks | In Tasks |
-| VER-01..04 | P1: Version resolution | Tasks | In Tasks |
-| FIN-01..06 | P1: Finish a release or hotfix | Tasks | In Tasks |
-| TAG-01..04 | P1: Tag the released version | Tasks | In Tasks |
-| CONF-01..04 | P1: Configuration | Tasks | In Tasks |
-| SYNC-01..05 | P2: Back-merge with sync | Tasks | In Tasks |
-| HELP-01..03 | P2: Help and discoverability | Tasks | In Tasks |
-| DOCS-01..02 | P2: Merge-policy documentation | Tasks | In Tasks |
-| WFIN-01 | P3: finish for work branches | Tasks | In Tasks |
+| START-01..07 | P1: Start a work branch | Done | Verified |
+| ADAPT-01..08 | P1: Version adapters | Done | Verified |
+| REL-01..06 | P1: Start a release | Done | Verified |
+| HOT-01..04 | P1: Start a hotfix | Done | Verified |
+| VER-01..04 | P1: Version resolution | Done | Verified |
+| FIN-01..06 | P1: Finish a release or hotfix | Done | Verified |
+| TAG-01..04 | P1: Tag the released version | Done | Verified |
+| CONF-01..04 | P1: Configuration | Done | Verified |
+| SYNC-01..05 | P2: Back-merge with sync | Done | Verified |
+| HELP-01..03 | P2: Help and discoverability | Done | Verified |
+| DOCS-01..02 | P2: Merge-policy documentation | Done | Verified |
+| WFIN-01 | P3: finish for work branches | Done | Verified |
 
 IDs map to the acceptance criteria numbers of each story (e.g. `REL-03` = Start a release, criterion 3).
 
-**Coverage:** 54 requirements, 54 mapped to tasks (see tasks.md).
+**Coverage:** 54 requirements, 54 mapped to tasks, 54 verified by tests (see tasks.md, "Delivery").
 
 ---
 
 ## Success Criteria
 
-- [ ] All P1 acceptance criteria covered by `bats` tests running on Linux and macOS in CI.
-- [ ] `shellcheck` passes with no warnings.
-- [ ] A full cycle (start feat → start release → finish → tag → start hotfix → finish → tag → sync) runs end to end in a test repository using only `git`, `bash` and the adapter runtime.
+- [x] All P1 acceptance criteria covered by `bats` tests running on Linux and macOS in CI.
+- [x] `shellcheck` passes with no warnings.
+- [x] A full cycle (start feat → start release → finish → tag → start hotfix → finish → tag → sync) runs end to end in a test repository using only `git`, `bash` and the adapter runtime.
