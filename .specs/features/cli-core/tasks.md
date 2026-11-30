@@ -2,7 +2,7 @@
 
 **Design**: `.specs/features/cli-core/design.md`
 **Testing**: `.specs/codebase/TESTING.md`
-**Status**: Draft
+**Status**: In Progress
 
 Every task follows TDD (red → green → refactor), ships its own tests and ends with one commit. All tasks branch from `develop` as `feat/<task-slug>` (or `chore/…` / `docs/…`) and merge by rebase.
 

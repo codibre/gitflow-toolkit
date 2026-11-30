@@ -1,7 +1,7 @@
 # State
 
 **Last Updated:** 2026-11-30
-**Current Work:** cli-core — Tasks (awaiting approval)
+**Current Work:** cli-core — T1, T2
 
 ---
 
