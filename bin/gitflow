@@ -17,14 +17,14 @@ resolve_root() {
 GITFLOW_ROOT="$(resolve_root)"
 readonly GITFLOW_ROOT
 
-# shellcheck source=lib/core.sh
-. "${GITFLOW_ROOT}/lib/core.sh"
-# shellcheck source=lib/config.sh
-. "${GITFLOW_ROOT}/lib/config.sh"
-# shellcheck source=lib/git.sh
-. "${GITFLOW_ROOT}/lib/git.sh"
-# shellcheck source=lib/commands/start.sh
-. "${GITFLOW_ROOT}/lib/commands/start.sh"
+# Every library and command module defines functions only, so load order is
+# irrelevant and new commands need no change here.
+for module in "${GITFLOW_ROOT}"/lib/*.sh "${GITFLOW_ROOT}"/lib/commands/*.sh; do
+  [ -f "$module" ] || continue
+  # shellcheck source=/dev/null
+  . "$module"
+done
+unset module
 
 print_usage() {
   printf 'usage: gitflow <command> [args]\n' >&2
@@ -40,8 +40,14 @@ main() {
   shift
   case "$cmd" in
     --version) cat "${GITFLOW_ROOT}/VERSION" ;;
-    start) cmd_start "$@" ;;
-    *) usage_error "unknown command '${cmd}'" ;;
+    *)
+      local command_re='^[a-z]+$'
+      if [[ "$cmd" =~ $command_re ]] && [ -f "${GITFLOW_ROOT}/lib/commands/${cmd}.sh" ]; then
+        "cmd_${cmd}" "$@"
+      else
+        usage_error "unknown command '${cmd}'"
+      fi
+      ;;
   esac
 }
 

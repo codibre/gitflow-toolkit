@@ -58,3 +58,17 @@ setup() {
   [[ "$output" == *"refs/heads/develop"* ]]
   [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ]
 }
+
+@test "internal function names are not exposed as commands" {
+  run --separate-stderr gitflow config_load
+
+  [ "$status" -eq 2 ]
+  [[ "$stderr" == "gitflow: error: unknown command 'config_load'"* ]]
+}
+
+@test "a lib function prefixed like a command is not exposed" {
+  run --separate-stderr gitflow 'start;true'
+
+  [ "$status" -eq 2 ]
+  [[ "$stderr" == "gitflow: error: unknown command 'start;true'"* ]]
+}
