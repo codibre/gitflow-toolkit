@@ -1,7 +1,7 @@
 # State
 
 **Last Updated:** 2026-11-30
-**Current Work:** cli-core — T1, T2
+**Current Work:** cli-core — phase 4 (T10, T15, T16, T17)
 
 ---
 
@@ -55,6 +55,13 @@
 **Reason:** Lets the toolkit release itself with its own flow and covers manifest-less projects.
 **Trade-off:** One more adapter to maintain (pure bash, small).
 **Impact:** ADAPT-08; detection now considers three files.
+
+### AD-008: Hotfix versions ignore open releases (2026-11-30)
+
+**Decision:** The patch (hotfix) resolution ignores remote `release/*` branches; release resolution still counts open hotfixes.
+**Reason:** With `release/1.1.0` open and `1.0.24` released, a hotfix must be `1.0.25`, not `1.1.1`.
+**Trade-off:** None; VER-01 updated accordingly.
+**Impact:** `resolve_current <ref> [kinds...]`; `resolve_next patch` passes `hotfix` only.
 
 ---
 
