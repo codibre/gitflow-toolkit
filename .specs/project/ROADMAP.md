@@ -1,6 +1,6 @@
 # Roadmap
 
-## Milestone 1 — v1.0.0: core CLI
+## Milestone 1 — 0.1.0: core CLI
 
 | Feature | Spec | Status |
 | --- | --- | --- |

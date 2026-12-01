@@ -1,7 +1,7 @@
 # State
 
-**Last Updated:** 2026-11-30
-**Current Work:** cli-core delivered (T1–T21). Next: first release `0.1.0` with the toolkit's own flow, then Milestone 2.
+**Last Updated:** 2026-12-01
+**Current Work:** cli-core delivered (PRs #1–#24, all merged into `develop`, CI green on Linux and macOS). Next: first release `0.1.0` with the toolkit's own flow, then Milestone 2.
 
 ---
 
@@ -84,6 +84,13 @@
 **Trade-off:** A bash 3.2 regression can be merged; confirm the macOS job is green before every release.
 **Impact:** Release checklist must include a green macOS run on the release branch.
 
+### AD-012: Specs keep requirements and decisions, not execution plans (2026-12-01)
+
+**Decision:** `.specs/` keeps PROJECT, ROADMAP, STATE, TESTING and each feature's spec and design; task breakdowns are removed once a feature ships.
+**Reason:** Requirements, decisions and test traceability stay useful to contributors; execution plans only matter while the work runs, and git history keeps them.
+**Trade-off:** Per-task history lives in pull requests, not in the tree.
+**Impact:** Spec traceability points to test files instead of tasks.
+
 ---
 
 ## Active Blockers
@@ -115,16 +122,16 @@ None.
 - [ ] Infer the release increment from conventional commits — Captured during: refinement
 - [ ] npm/pipx distribution — Captured during: refinement
 - [ ] Pre-release versions (`-beta`, `-rc`) — Captured during: cli-core specify
-- [ ] Ignore `release/*` branches already contained in the main branch instead of requiring merged branches to be deleted — Captured during: T20
-- [ ] Resolve the version-file conflict automatically when back-merging a hotfix into an open release — Captured during: T20
-- [ ] Add a `py_compile` step to `make check` for the python adapter — Captured during: T6
+- [ ] Ignore `release/*` branches already contained in the main branch instead of requiring merged branches to be deleted — Captured during: e2e cycle
+- [ ] Resolve the version-file conflict automatically when back-merging a hotfix into an open release — Captured during: e2e cycle
+- [ ] Add a `py_compile` step to `make check` for the python adapter — Captured during: python adapter
 
 ---
 
 ## Todos
 
-- [ ] Confirm the macOS (bash 3.2) job is green on `develop` before cutting `release/0.1.0`.
-- [ ] Release `0.1.0` with `gitflow start release` on this repository (dogfooding through the `text` adapter and `VERSION`).
+- [x] Confirm the macOS (bash 3.2) job is green on `develop` before cutting `release/0.1.0`.
+- [ ] Release `0.1.0` with `gitflow start release` on this repository (dogfooding through the `text` adapter; `VERSION` starts at `0.0.0` so the default minor bump yields `0.1.0`).
 
 ---
 
