@@ -54,10 +54,11 @@ Short-lived history stays linear; merge commits appear only at release points. O
 - `start release`: **minor** bump by default (`X.(Y+1).0`). Major or an explicit version are manual opt-ins (`--major`, `--version X.Y.Z`).
 - `start hotfix`: **patch** bump (`X.Y.(Z+1)`), automatic.
 - The first commit of a release or hotfix branch is the bump: `chore(release): bump version to X.Y.Z`.
-- The current version is the highest of: the version file, existing tags, and remote `release/*` / `hotfix/*` branches. This prevents two concurrent hotfixes from claiming the same number.
+- The current version is the highest of: the version file, existing tags, remote `hotfix/*` branches and, for releases only, remote `release/*` branches (a hotfix patches the released version, so an open release must not move it). This prevents two concurrent hotfixes from claiming the same number.
 - Guards:
   - Only one `release/*` may be open at a time.
-  - A hotfix cannot start if the target tag already exists.
+  - A release cannot start if the target tag already exists.
+  - A hotfix whose version is already taken (tag or remote branch) moves to the next free patch number.
 - Tags are created on `main` **after** the merge (`gitflow tag`, usually run by CI), never on the release branch, so the tag points at the commit that actually shipped.
 
 ## Finishing a release or hotfix
@@ -68,6 +69,8 @@ Short-lived history stays linear; merge commits appear only at release points. O
 2. Opens a pull request to `main`.
 3. After that pull request is merged, `gitflow sync` opens the back-merge pull request from `main` to `develop`. If a hotfix finishes while a `release/*` is open, the back-merge targets that release branch instead, as git-flow prescribes.
 
+On a `feat/*`, `bugfix/*`, `chore/*` or `docs/*` branch, `gitflow finish` pushes it and opens a pull request to `develop`.
+
 When the GitHub CLI (`gh`) is available, pull requests are opened through it. Otherwise the toolkit pushes the branches and prints the compare URLs and the commands to run, which keeps it independent of the git host.
 
 ## Version adapters
@@ -77,7 +80,8 @@ An adapter exposes two operations: `get` (print the current version) and `set <v
 | Adapter | Files | Runtime |
 | --- | --- | --- |
 | `node` | `package.json`, plus `package-lock.json` when present | `node` |
-| `python` | `pyproject.toml`: `[project].version` (PEP 621) or `[tool.poetry].version` | `python3` (`tomllib` to read; targeted in-section edit to write) |
+| `python` | `pyproject.toml`: `[project].version` (PEP 621) or `[tool.poetry].version` | `python3` 3.11+ (`tomllib` to read; targeted in-section edit to write) |
+| `text` | `VERSION` holding only `X.Y.Z` | `bash` |
 
 The adapter is auto-detected from the files present and can be overridden in the config. New adapters are standalone scripts that implement the same interface.
 
@@ -90,8 +94,9 @@ Optional file `.gitflow-toolkit` at the consumer repository root:
 ```ini
 main_branch=main        # e.g. master
 develop_branch=develop
+remote=origin
 tag_prefix=v
-version_adapter=auto    # node | python
+version_adapter=auto    # auto | node | python | text
 version_file=           # optional, for monorepos or subfolders
 ```
 

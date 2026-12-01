@@ -20,7 +20,6 @@ Teams following git-flow rely on memory and manual steps: picking the base branc
 | Pre-release / build metadata versions (`1.0.0-beta`, `+build`) | Not needed for v1; rejected with a clear error. |
 | Dynamic versions (`setuptools-scm`, `dynamic = ["version"]`) | The version must be a literal in the file. |
 | Package-manager distribution | Git only in v1. |
-| `finish` for feat/bugfix/chore/docs | Opening a regular PR is already a one-liner on any host; P3 candidate. |
 
 ---
 
@@ -242,24 +241,24 @@ Teams following git-flow rely on memory and manual steps: picking the base branc
 
 ## Requirement Traceability
 
-| Requirement ID | Story | Phase | Status |
+| Requirement ID | Story | Status | Tests (`test/`) |
 | --- | --- | --- | --- |
-| START-01..07 | P1: Start a work branch | Done | Verified |
-| ADAPT-01..08 | P1: Version adapters | Done | Verified |
-| REL-01..06 | P1: Start a release | Done | Verified |
-| HOT-01..04 | P1: Start a hotfix | Done | Verified |
-| VER-01..04 | P1: Version resolution | Done | Verified |
-| FIN-01..06 | P1: Finish a release or hotfix | Done | Verified |
-| TAG-01..04 | P1: Tag the released version | Done | Verified |
-| CONF-01..04 | P1: Configuration | Done | Verified |
-| SYNC-01..05 | P2: Back-merge with sync | Done | Verified |
-| HELP-01..03 | P2: Help and discoverability | Done | Verified |
-| DOCS-01..02 | P2: Merge-policy documentation | Done | Verified |
-| WFIN-01 | P3: finish for work branches | Done | Verified |
+| START-01..07 | P1: Start a work branch | Verified | `start-work.bats`, `git.bats` |
+| ADAPT-01..08 | P1: Version adapters | Verified | `adapter-node.bats`, `adapter-python.bats`, `adapter-text.bats`, `adapter.bats` |
+| REL-01..06 | P1: Start a release | Verified | `start-release.bats`, `resolve.bats` |
+| HOT-01..04 | P1: Start a hotfix | Verified | `start-hotfix.bats`, `resolve.bats` |
+| VER-01..04 | P1: Version resolution | Verified | `resolve.bats`, `semver.bats` |
+| FIN-01..06 | P1: Finish a release or hotfix | Verified | `finish.bats`, `pr.bats` |
+| TAG-01..04 | P1: Tag the released version | Verified | `tag.bats` |
+| CONF-01..04 | P1: Configuration | Verified | `config.bats` |
+| SYNC-01..05 | P2: Back-merge with sync | Verified | `sync.bats`, `pr.bats` |
+| HELP-01..03 | P2: Help and discoverability | Verified | `help.bats`, `cli.bats` |
+| DOCS-01..02 | P2: Merge-policy documentation | Verified | review of `docs/merge-policy.md` |
+| WFIN-01 | P3: finish for work branches | Verified | `finish.bats` |
 
-IDs map to the acceptance criteria numbers of each story (e.g. `REL-03` = Start a release, criterion 3).
+IDs map to the acceptance criteria numbers of each story (e.g. `REL-03` = Start a release, criterion 3). Edge cases are covered in `git.bats`, `config.bats`, the adapter suites and `e2e.bats` (full cycle per adapter).
 
-**Coverage:** 54 requirements, 54 mapped to tasks, 54 verified by tests (see tasks.md, "Delivery").
+**Coverage:** 54 requirements, 54 verified by tests (298 bats tests on Linux and macOS bash 3.2, shellcheck clean).
 
 ---
 

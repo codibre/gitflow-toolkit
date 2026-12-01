@@ -1,7 +1,7 @@
 # CLI Core Design
 
 **Spec**: `.specs/features/cli-core/spec.md`
-**Status**: Approved
+**Status**: Implemented
 
 ---
 
