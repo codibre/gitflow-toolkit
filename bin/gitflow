@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+resolve_root() {
+  local source="${BASH_SOURCE[0]}" dir
+  while [ -L "$source" ]; do
+    dir="$(cd -P "$(dirname "$source")" && pwd)"
+    source="$(readlink "$source")"
+    case "$source" in
+      /*) ;;
+      *) source="$dir/$source" ;;
+    esac
+  done
+  cd -P "$(dirname "$source")/.." && pwd
+}
+
+GITFLOW_ROOT="$(resolve_root)"
+readonly GITFLOW_ROOT
+
+# Every library and command module defines functions only, so load order is
+# irrelevant and new commands need no change here.
+for module in "${GITFLOW_ROOT}"/lib/*.sh "${GITFLOW_ROOT}"/lib/commands/*.sh; do
+  [ -f "$module" ] || continue
+  # shellcheck source=/dev/null
+  . "$module"
+done
+unset module
+
+# True when -h or --help appears among the arguments.
+wants_help() {
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      -h | --help) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+main() {
+  if [ "$#" -eq 0 ]; then
+    help_overall >&2
+    exit 2
+  fi
+
+  local cmd="$1"
+  shift
+  case "$cmd" in
+    --version) cat "${GITFLOW_ROOT}/VERSION" ;;
+    -h | --help) help_overall ;;
+    *)
+      local command_re='^[a-z]+$'
+      if [[ "$cmd" =~ $command_re ]] && [ -f "${GITFLOW_ROOT}/lib/commands/${cmd}.sh" ]; then
+        # Help is answered before the command runs, so it needs no repository.
+        if wants_help "$@"; then
+          help_command "$cmd"
+        else
+          "cmd_${cmd}" "$@"
+        fi
+      else
+        usage_error "unknown command '${cmd}'"
+      fi
+      ;;
+  esac
+}
+
+main "$@"

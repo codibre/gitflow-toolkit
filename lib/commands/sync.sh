@@ -1,0 +1,54 @@
+# shellcheck shell=bash
+# gitflow sync: open the back-merge pull request from main. Works only with
+# remote refs and never pushes, so any branch and a dirty tree are fine.
+
+cmd_sync() {
+  [ "$#" -eq 0 ] || usage_error "usage: gitflow sync"
+
+  config_load
+  git_assert_repo
+  git_assert_remote
+  git_fetch
+
+  local remote target
+  remote="$(git_remote_name)"
+  git_remote_branch_exists "$GF_MAIN_BRANCH" ||
+    die "branch '${remote}/${GF_MAIN_BRANCH}' not found on '${remote}'"
+  target="$(sync_target)"
+
+  if [ "$(git rev-list --count "${remote}/${target}..${remote}/${GF_MAIN_BRANCH}")" -eq 0 ]; then
+    info "Nothing to sync: '${target}' already contains '${GF_MAIN_BRANCH}'."
+    return 0
+  fi
+
+  pr_open "$target" "$GF_MAIN_BRANCH" \
+    "chore(release): back-merge ${GF_MAIN_BRANCH} into ${target}" \
+    "Bring the changes released on ${GF_MAIN_BRANCH} back into ${target}.
+
+Merge with a merge commit (not rebase or squash) so both branches keep a shared history."
+  info "Reminder: merge this pull request with a merge commit."
+}
+
+# Prints the open release branch, or the develop branch when none is open.
+sync_target() {
+  local branch releases="" count=0 remote
+  while IFS= read -r branch; do
+    [ -n "$branch" ] || continue
+    semver_valid "${branch#release/}" || continue
+    releases="${releases:+${releases} }${branch}"
+    count=$((count + 1))
+  done <<EOF_BRANCHES
+$(git_remote_branches 'release/*')
+EOF_BRANCHES
+
+  [ "$count" -le 1 ] || die "more than one release branch is open: ${releases}"
+  if [ "$count" -eq 1 ]; then
+    printf '%s\n' "$releases"
+    return 0
+  fi
+
+  remote="$(git_remote_name)"
+  git_remote_branch_exists "$GF_DEVELOP_BRANCH" ||
+    die "branch '${remote}/${GF_DEVELOP_BRANCH}' not found on '${remote}'"
+  printf '%s\n' "$GF_DEVELOP_BRANCH"
+}

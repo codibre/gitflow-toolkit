@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Version adapter for a plain text file (default VERSION) whose only content
+# is X.Y.Z, optionally followed by a single LF or CRLF.
+#   text get <file>          prints X.Y.Z
+#   text set <file> <X.Y.Z>  rewrites the file keeping its line ending, prints <file>
+# Standalone on purpose: must not source lib/core.sh.
+
+set -euo pipefail
+
+SEMVER_RE='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+
+die() {
+  printf 'gitflow: error: %s\n' "$*" >&2
+  exit 1
+}
+
+usage() {
+  printf 'gitflow: error: %s\n' "$1" >&2
+  printf 'usage: text get <file> | text set <file> <X.Y.Z>\n' >&2
+  exit 2
+}
+
+show() {
+  local value="$1" nl=$'\n' cr=$'\r' esc_nl='\n' esc_cr='\r'
+  value="${value//$nl/$esc_nl}"
+  printf '%s' "${value//$cr/$esc_cr}"
+}
+
+# Sets VERSION_VALUE and VERSION_ENDING from the file content.
+read_version_file() {
+  local file="$1" content
+  [ -f "$file" ] || die "${file}: version file not found"
+  # The trailing sentinel keeps command substitution from eating final newlines.
+  content="$(cat -- "$file" && printf x)" || die "${file}: cannot read version file"
+  content="${content%x}"
+
+  VERSION_ENDING=''
+  case "$content" in
+    *$'\r\n') VERSION_ENDING=$'\r\n' ;;
+    *$'\n') VERSION_ENDING=$'\n' ;;
+  esac
+  VERSION_VALUE="${content%"$VERSION_ENDING"}"
+
+  [[ "$VERSION_VALUE" =~ $SEMVER_RE ]] ||
+    die "${file}: expected a plain X.Y.Z version, found '$(show "$VERSION_VALUE")'"
+}
+
+cmd_get() {
+  read_version_file "$1"
+  printf '%s\n' "$VERSION_VALUE"
+}
+
+cmd_set() {
+  local file="$1" new_version="$2"
+  [[ "$new_version" =~ $SEMVER_RE ]] ||
+    die "invalid version '$(show "$new_version")' (expected X.Y.Z)"
+  read_version_file "$file"
+  printf '%s%s' "$new_version" "$VERSION_ENDING" >"$file" || die "${file}: cannot write version file"
+  printf '%s\n' "$file"
+}
+
+main() {
+  case "${1:-}" in
+    get)
+      [ "$#" -eq 2 ] || usage "get expects exactly one argument"
+      cmd_get "$2"
+      ;;
+    set)
+      [ "$#" -eq 3 ] || usage "set expects exactly two arguments"
+      cmd_set "$2" "$3"
+      ;;
+    '') usage "missing subcommand" ;;
+    *) usage "unknown subcommand '$1'" ;;
+  esac
+}
+
+main "$@"

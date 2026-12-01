@@ -1,0 +1,140 @@
+# State
+
+**Last Updated:** 2026-12-01
+**Current Work:** cli-core delivered (PRs #1–#24, all merged into `develop`, CI green on Linux and macOS). Next: first release `0.1.0` with the toolkit's own flow, then Milestone 2.
+
+---
+
+## Recent Decisions (Last 60 days)
+
+### AD-001: Merge policy (2026-11-27)
+
+**Decision:** Rebase for short-lived branches into `develop`/`release/*`; merge commit for `release/*`/`hotfix/*` into `main` and for back-merges.
+**Reason:** Rebase rewrites SHAs; git-flow needs shared ancestry between `main` and `develop`.
+**Trade-off:** `main` and `develop` get merge commits at release points.
+**Impact:** `finish` and `sync` print a merge-commit reminder; docs ship recommended rulesets.
+
+### AD-002: Release and hotfix versioning (2026-11-27)
+
+**Decision:** `start release` bumps minor automatically (major/explicit version are opt-in flags); `start hotfix` bumps patch automatically. Branch names carry the version (`hotfix/1.0.24`).
+**Reason:** Market-standard git-flow naming; minor is the common release case.
+**Trade-off:** No conventional-commit inference of the increment.
+**Impact:** Version resolver + semver bump functions.
+
+### AD-003: Distribution through git only (2026-11-27)
+
+**Decision:** v1 is consumed as a submodule or a clone at a tag; no npm/pip packages.
+**Reason:** Keep the tool language-agnostic with no packaging overhead.
+**Trade-off:** No `npx`/`pipx` install path yet.
+**Impact:** Entry point must work from any checkout path.
+
+### AD-004: The toolkit never merges (2026-11-27)
+
+**Decision:** `finish`/`sync` only push and open pull requests.
+**Reason:** Merges belong to humans and host rules.
+**Trade-off:** One manual step per release.
+**Impact:** No merge code paths.
+
+### AD-005: Bash 3.2 compatibility (2026-11-30)
+
+**Decision:** Core scripts target bash 3.2+.
+**Reason:** macOS ships bash 3.2; "only git and bash" must hold out of the box.
+**Trade-off:** No associative arrays, `mapfile`, `${var,,}`, namerefs; care with empty arrays under `set -u`.
+**Impact:** CI runs the suite under macOS `/bin/bash`.
+
+### AD-006: Spec-level behavior choices (2026-11-30)
+
+**Decision:** `start release|hotfix` push immediately; a busy hotfix version skips to the next free patch while a second open release is an error; pre-release versions are rejected; `pyproject.toml` with both `[project]` and `[tool.poetry]` versions updates both only when equal; Python adapter requires 3.11+.
+**Reason:** Pushing claims the version; skipping keeps urgent hotfixes unblocked; the rest keeps v1 small and predictable.
+**Trade-off:** Repos on pre-release versions cannot use v1.
+**Impact:** See spec REL, HOT, ADAPT requirements.
+
+### AD-007: Text adapter in v1 (2026-11-30)
+
+**Decision:** Ship a `text` adapter (plain `VERSION` file) in v1; the toolkit's own version lives in `VERSION`.
+**Reason:** Lets the toolkit release itself with its own flow and covers manifest-less projects.
+**Trade-off:** One more adapter to maintain (pure bash, small).
+**Impact:** ADAPT-08; detection now considers three files.
+
+### AD-008: Hotfix versions ignore open releases (2026-11-30)
+
+**Decision:** The patch (hotfix) resolution ignores remote `release/*` branches; release resolution still counts open hotfixes.
+**Reason:** With `release/1.1.0` open and `1.0.24` released, a hotfix must be `1.0.25`, not `1.1.1`.
+**Trade-off:** None; VER-01 updated accordingly.
+**Impact:** `resolve_current <ref> [kinds...]`; `resolve_next patch` passes `hotfix` only.
+
+### AD-009: develop accepts merge commits for back-merges (2026-11-30)
+
+**Decision:** The `develop` ruleset allows `merge` and `rebase`; work branches are rebased by convention, back-merges from `main` use a merge commit.
+**Reason:** Rulesets choose merge methods by target branch only, so a rebase-only `develop` cannot take the merge-commit back-merge opened by `gitflow sync`.
+**Trade-off:** Nothing stops a merge commit on a feature PR; the PR body and the `finish` reminder say "Merge with rebase".
+**Impact:** `docs/merge-policy.md` recommends this setup and documents the bypass alternative.
+
+### AD-010: Module autoload and dispatch by command name (2026-11-30)
+
+**Decision:** `bin/gitflow` sources every `lib/*.sh` and `lib/commands/*.sh` and dispatches `gitflow <cmd>` to `cmd_<cmd>` when `lib/commands/<cmd>.sh` exists and `<cmd>` matches `^[a-z]+$`; help is answered before dispatch.
+**Reason:** Parallel command tasks were all editing the same dispatcher lines.
+**Trade-off:** Every module must define functions only (no top-level side effects).
+**Impact:** A new command is a single new file.
+
+### AD-011: CI on macOS is informative, not required (2026-11-30)
+
+**Decision:** Only `check (ubuntu-latest)` is a required status check; `check (macos-latest)` (bash 3.2) still runs on every PR. Jobs time out after 10 minutes (3 minutes was too short for the macOS run once the suite grew).
+**Reason:** macOS runners sat in the queue and were cancelled without starting, blocking merges.
+**Trade-off:** A bash 3.2 regression can be merged; confirm the macOS job is green before every release.
+**Impact:** Release checklist must include a green macOS run on the release branch.
+
+### AD-012: Specs keep requirements and decisions, not execution plans (2026-12-01)
+
+**Decision:** `.specs/` keeps PROJECT, ROADMAP, STATE, TESTING and each feature's spec and design; task breakdowns are removed once a feature ships.
+**Reason:** Requirements, decisions and test traceability stay useful to contributors; execution plans only matter while the work runs, and git history keeps them.
+**Trade-off:** Per-task history lives in pull requests, not in the tree.
+**Impact:** Spec traceability points to test files instead of tasks.
+
+---
+
+## Active Blockers
+
+None.
+
+---
+
+## Lessons Learned
+
+### L-001: macOS temp paths are symlinks
+
+**Context:** A config test compared an error path built from `$BATS_TEST_TMPDIR` with the path git printed.
+**Problem:** On macOS `/var` is a symlink to `/private/var`; git reports the physical path, so the test failed only on macOS (#20).
+**Solution:** Compare against `git rev-parse --show-toplevel`.
+**Prevents:** Platform-only test failures on path assertions.
+
+### L-002: Stacked PRs survive rebase merges
+
+**Context:** Branches stacked on an unmerged PR were merged with GitHub's rebase merge after their base.
+**Problem:** Rebase merge rewrites SHAs, so the stacked branch carries a duplicate of the base commit.
+**Solution:** GitHub skipped the already-applied patch when rebasing the stacked PR (#14–#16 over #13); retarget the PR to `develop` after the base merges.
+**Prevents:** Unnecessary waits between dependent PRs.
+
+---
+
+## Deferred Ideas
+
+- [ ] Infer the release increment from conventional commits — Captured during: refinement
+- [ ] npm/pipx distribution — Captured during: refinement
+- [ ] Pre-release versions (`-beta`, `-rc`) — Captured during: cli-core specify
+- [ ] Ignore `release/*` branches already contained in the main branch instead of requiring merged branches to be deleted — Captured during: e2e cycle
+- [ ] Resolve the version-file conflict automatically when back-merging a hotfix into an open release — Captured during: e2e cycle
+- [ ] Add a `py_compile` step to `make check` for the python adapter — Captured during: python adapter
+
+---
+
+## Todos
+
+- [x] Confirm the macOS (bash 3.2) job is green on `develop` before cutting `release/0.1.0`.
+- [ ] Release `0.1.0` with `gitflow start release` on this repository (dogfooding through the `text` adapter; `VERSION` starts at `0.0.0` so the default minor bump yields `0.1.0`).
+
+---
+
+## Preferences
+
+**Model Guidance Shown:** never

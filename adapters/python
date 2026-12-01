@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Version adapter for pyproject.toml ([project] and [tool.poetry])."""
+
+import re
+import sys
+
+USAGE = "usage: python get <pyproject.toml> | set <pyproject.toml> <X.Y.Z>"
+SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+TABLES = ("project", "tool.poetry")
+HEADER = re.compile(r"\s*(\[\[?)\s*(.*?)\s*\]\]?\s*(?:#.*)?")
+VERSION_LINE = re.compile(r"""(\s*version\s*=\s*)(?:"([^"\\]*)"|'([^']*)')""")
+LINE = re.compile(r"[^\n]*\n|[^\n]+")
+
+
+class AdapterError(Exception):
+    def __init__(self, message, code=1):
+        super().__init__(message)
+        self.code = code
+
+
+def require_python(version_info=sys.version_info):
+    if tuple(version_info[:2]) < (3, 11):
+        print("gitflow: error: python 3.11+ is required for the python version adapter", file=sys.stderr)
+        sys.exit(1)
+
+
+def is_semver(value):
+    return isinstance(value, str) and SEMVER.fullmatch(value) is not None
+
+
+def read_text(path):
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read()
+    except OSError:
+        raise AdapterError(f"cannot read {path}")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise AdapterError(f"{path} is not valid UTF-8")
+
+
+def parse(text, path):
+    import tomllib
+
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise AdapterError(f"invalid TOML in {path}: {error}")
+
+
+def table(data, name):
+    node = data
+    for part in name.split("."):
+        node = node.get(part) if isinstance(node, dict) else None
+    return node if isinstance(node, dict) else None
+
+
+def declared_versions(data, path):
+    """Return {table name: version} for every table that declares a literal version."""
+    found = {}
+    for name in TABLES:
+        section = table(data, name)
+        if section is not None and "version" in section:
+            found[name] = section["version"]
+
+    if len(found) == 2 and found["project"] != found["tool.poetry"]:
+        raise AdapterError(
+            f"[project].version ({found['project']}) and "
+            f"[tool.poetry].version ({found['tool.poetry']}) differ in {path}"
+        )
+    if not found:
+        project = table(data, "project") or {}
+        dynamic = project.get("dynamic")
+        if isinstance(dynamic, list) and "version" in dynamic:
+            raise AdapterError(
+                f"dynamic versions are not supported in {path} (set a literal [project].version)"
+            )
+        raise AdapterError(f"no [project].version or [tool.poetry].version in {path}")
+    return found
+
+
+def header_name(raw):
+    parts = [part.strip().strip("\"'") for part in raw.split(".")]
+    return ".".join(parts)
+
+
+def replace_versions(text, targets, new_version, path):
+    lines = LINE.findall(text)
+    current_table = None
+    pending = dict(targets)
+
+    for index, line in enumerate(lines):
+        body = line.rstrip("\n").rstrip("\r")
+        header = HEADER.fullmatch(body)
+        if header:
+            current_table = None if header.group(1) == "[[" else header_name(header.group(2))
+            continue
+        if current_table not in pending:
+            continue
+        match = VERSION_LINE.match(body)
+        if not match:
+            continue
+        group = 2 if match.group(2) is not None else 3
+        if match.group(group) != pending[current_table]:
+            continue
+        start, end = match.span(group)
+        lines[index] = line[:start] + new_version + line[end:]
+        del pending[current_table]
+
+    if pending:
+        name = next(iter(pending))
+        raise AdapterError(f'could not locate a version = "..." line under [{name}] in {path}')
+    return "".join(lines)
+
+
+def verify(original_text, new_text, targets, new_version, path):
+    expected = parse(original_text, path)
+    for name in targets:
+        table(expected, name)["version"] = new_version
+    if parse(new_text, path) != expected:
+        raise AdapterError(f"refusing to write {path}: the rewritten file does not parse as expected")
+
+
+def command_get(path):
+    versions = declared_versions(parse(read_text(path), path), path)
+    version = next(iter(versions.values()))
+    if not is_semver(version):
+        raise AdapterError(f"version '{version}' in {path} is not a plain X.Y.Z")
+    print(version)
+
+
+def command_set(path, new_version):
+    if not is_semver(new_version):
+        raise AdapterError(f"new version '{new_version}' is not a plain X.Y.Z", code=2)
+    text = read_text(path)
+    targets = declared_versions(parse(text, path), path)
+    for name, version in targets.items():
+        if not isinstance(version, str):
+            raise AdapterError(f"[{name}].version in {path} is not a string")
+
+    new_text = replace_versions(text, targets, new_version, path)
+    verify(text, new_text, targets, new_version, path)
+    try:
+        with open(path, "wb") as handle:
+            handle.write(new_text.encode("utf-8"))
+    except OSError:
+        raise AdapterError(f"cannot write {path}")
+    print(path)
+
+
+def main(argv):
+    require_python()
+    try:
+        if len(argv) == 2 and argv[0] == "get":
+            command_get(argv[1])
+        elif len(argv) == 3 and argv[0] == "set":
+            command_set(argv[1], argv[2])
+        else:
+            raise AdapterError(USAGE, code=2)
+    except AdapterError as error:
+        print(f"gitflow: error: {error}", file=sys.stderr)
+        return error.code
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

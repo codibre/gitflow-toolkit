@@ -1,0 +1,5 @@
+# Release managed by gitflow-toolkit
+[project]
+name = "sample"
+  version   =   "1.2.0"   # bumped by gitflow, do not edit "1.2.0"
+readme = "README.md"

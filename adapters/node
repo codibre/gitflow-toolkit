@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Version adapter for package.json projects; the logic lives in node.js.
+set -euo pipefail
+
+adapter_dir() {
+  local source="${BASH_SOURCE[0]}" dir
+  while [ -L "$source" ]; do
+    dir="$(cd -P "$(dirname "$source")" && pwd)"
+    source="$(readlink "$source")"
+    case "$source" in
+      /*) ;;
+      *) source="$dir/$source" ;;
+    esac
+  done
+  cd -P "$(dirname "$source")" && pwd
+}
+
+if ! command -v node >/dev/null 2>&1; then
+  printf "gitflow: error: 'node' is required for the node version adapter\n" >&2
+  exit 1
+fi
+
+exec node "$(adapter_dir)/node.js" "$@"
