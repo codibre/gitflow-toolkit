@@ -5,7 +5,7 @@ Derived from the approved cli-core design (testing strategy section).
 ## Tools
 
 - `bats-core` 1.10+ — all tests (`test/*.bats`)
-- `shellcheck` 0.9+ — every shell file (`bin/gitflow`, `lib/**/*.sh`, `adapters/node`, `adapters/text`, `test/helpers/*.bash`)
+- `shellcheck` 0.9+ — every shell file (`bin/gitflow`, `install.sh`, `lib/**/*.sh`, `adapters/node`, `adapters/text`, `test/helpers/*.bash`)
 - Adapter runtimes for adapter tests: Node.js LTS, Python 3.11+
 
 ## Test Types
