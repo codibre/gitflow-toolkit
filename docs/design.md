@@ -102,7 +102,7 @@ version_file=           # optional, for monorepos or subfolders
 
 ## Distribution
 
-Git only for now: consumers add the repository as a submodule or clone it at a release tag. Package-manager distribution may come later.
+Git only for now: `install.sh` clones a release tag into the user's home and links `gitflow` into `~/.local/bin`; `make install` copies a checkout under `PREFIX` (default `/usr/local`); projects may also pin it as a submodule. Package-manager distribution (e.g. a Homebrew tap) may come later.
 
 ## Quality
 

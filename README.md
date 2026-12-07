@@ -22,28 +22,84 @@ consistent branch names, automatic version bumps on release and hotfix branches,
 
 ## Installation
 
-The toolkit is distributed through git only. Pin it to a release tag.
+The toolkit installs like any command-line tool: one command puts `gitflow` on your `PATH`, available in every terminal and repository. Only `git` and `bash` are needed.
 
-As a submodule of your repository:
+### Quick install (Linux, macOS, WSL)
+
+1. Run the installer. It clones the latest release into `~/.local/share/gitflow-toolkit` and links the command into `~/.local/bin`:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/codibre/gitflow-toolkit/main/install.sh | bash
+   ```
+
+2. If the installer warns that `~/.local/bin` is not on your `PATH`, add it to your shell profile and reload it:
+
+   ```sh
+   echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc   # or ~/.zshrc
+   source ~/.bashrc                                           # or open a new terminal
+   ```
+
+3. Check the installation:
+
+   ```sh
+   gitflow --version
+   gitflow help
+   ```
+
+On Windows, run these steps in Git Bash or WSL.
+
+### Options
+
+The installer reads these environment variables (set them on the `bash` side of the pipe):
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `GITFLOW_VERSION` | the highest `vX.Y.Z` tag | Tag to install, e.g. `v0.1.0` |
+| `GITFLOW_HOME` | `~/.local/share/gitflow-toolkit` | Install directory |
+| `GITFLOW_BIN_DIR` | `~/.local/bin` | Directory that receives the `gitflow` link |
+| `GITFLOW_REPO` | the GitHub repository | Repository to clone, e.g. a fork or mirror |
+
+```sh
+# Pin a version
+curl -fsSL https://raw.githubusercontent.com/codibre/gitflow-toolkit/main/install.sh | GITFLOW_VERSION=v0.1.0 bash
+```
+
+The installer never overwrites a directory or a `gitflow` command it did not create; it stops with an error instead.
+
+### Update
+
+Run the installer again. It replaces the installation with the latest release (or `GITFLOW_VERSION`).
+
+### Uninstall
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/codibre/gitflow-toolkit/main/install.sh | bash -s -- --uninstall
+```
+
+Pass the same `GITFLOW_HOME` and `GITFLOW_BIN_DIR` used to install, if you changed them.
+
+### System-wide install from source
+
+Like `git` itself, the toolkit can be installed from a checkout with `make`. Check out a release tag first:
+
+```sh
+git clone --branch <tag> https://github.com/codibre/gitflow-toolkit.git
+cd gitflow-toolkit
+sudo make install                       # /usr/local/bin/gitflow
+# make install PREFIX="$HOME/.local"    # per-user, no sudo
+```
+
+Files go to `$(PREFIX)/share/gitflow-toolkit` and `$(PREFIX)/bin/gitflow` links to them. `DESTDIR` is honored for staged and package builds. Remove with `sudo make uninstall` (same `PREFIX`).
+
+### Pinned per repository
+
+To pin the toolkit inside a project instead, add it as a submodule and call it by path:
 
 ```sh
 git submodule add https://github.com/codibre/gitflow-toolkit.git tools/gitflow-toolkit
 git -C tools/gitflow-toolkit checkout <tag>
 git add tools/gitflow-toolkit && git commit -m "chore: add gitflow-toolkit"
-```
-
-Or as a standalone clone:
-
-```sh
-git clone --branch <tag> https://github.com/codibre/gitflow-toolkit.git ~/.local/share/gitflow-toolkit
-```
-
-Then put `bin/gitflow` on your `PATH`, for example with a symlink or an alias:
-
-```sh
-ln -s ~/.local/share/gitflow-toolkit/bin/gitflow ~/.local/bin/gitflow
-# or
-alias gitflow="$HOME/.local/share/gitflow-toolkit/bin/gitflow"
+tools/gitflow-toolkit/bin/gitflow --version
 ```
 
 The entry point resolves its own location through symlinks, so it works from any path.
@@ -179,11 +235,11 @@ jobs:
         with:
           fetch-depth: 0 # full history and tags
 
-      - name: Get gitflow-toolkit
+      - name: Install gitflow-toolkit
         run: |
-          # Obtain the toolkit at a pinned tag (submodule, clone, ...) and add its bin/ to PATH, e.g.:
-          # git clone --depth 1 --branch <tag> <toolkit-repository-url> "$RUNNER_TEMP/gitflow-toolkit"
-          echo "$RUNNER_TEMP/gitflow-toolkit/bin" >> "$GITHUB_PATH"
+          curl -fsSL https://raw.githubusercontent.com/codibre/gitflow-toolkit/main/install.sh |
+            GITFLOW_VERSION=<tag> bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Tag the release
         run: |
