@@ -1,4 +1,4 @@
-import { type ChildProcess, execFile, type ExecFileOptionsWithStringEncoding } from 'node:child_process';
+import { type ChildProcess, execFile, type ExecFileException, type ExecFileOptionsWithStringEncoding } from 'node:child_process';
 import { toBashScriptPath } from './bash.js';
 import {
   CliAbortedError,
@@ -9,6 +9,7 @@ import {
   GitflowUsageError,
 } from './errors.js';
 import { type CommandName, type GitflowEnvelope, SUPPORTED_SCHEMA_VERSIONS } from './types.js';
+import { taskkillPath } from './windows.js';
 
 const MAX_BUFFER = 16 * 1024 * 1024;
 
@@ -28,26 +29,64 @@ export interface ProcessOutput {
   signal: NodeJS.Signals | null;
 }
 
+type ExecFileCallback = (error: ExecFileException | null, stdout: string, stderr: string) => void;
+
+/** How runCli starts and stops processes; replaced in tests. */
+export interface ProcessRuntime {
+  platform: NodeJS.Platform;
+  /** The caller's own environment (where taskkill.exe is looked up). */
+  env: Record<string, string | undefined>;
+  execFile(file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding, callback: ExecFileCallback): ChildProcess;
+  /** process.kill: a negative pid signals the process group. */
+  kill(pid: number, signal: NodeJS.Signals): void;
+}
+
+export const nodeRuntime: ProcessRuntime = {
+  platform: process.platform,
+  env: process.env,
+  execFile: (file, args, options, callback) => execFile(file, args, options, callback),
+  kill: (pid, signal) => {
+    process.kill(pid, signal);
+  },
+};
+
+/** The program, arguments and spawn options that run `<bash> <cli> <args...>`. */
+export interface CliInvocation {
+  file: string;
+  args: string[];
+  /** POSIX: the CLI gets its own process group, so a timeout or abort also stops git and gh. */
+  detached: boolean;
+}
+
+export function cliInvocation(bash: string, cli: string, args: readonly string[], platform: NodeJS.Platform): CliInvocation {
+  return { file: bash, args: [toBashScriptPath(cli, platform), ...args], detached: platform !== 'win32' };
+}
+
 /**
  * Runs `<bash> <cli> <args...>` with execFile (no shell). Resolves with the
  * output whatever the exit code; rejects only when the process could not
  * run, timed out or was aborted.
  */
-export function runCli(bash: string, cli: string, args: readonly string[], options: ProcessOptions): Promise<ProcessOutput> {
+export function runCli(
+  bash: string,
+  cli: string,
+  args: readonly string[],
+  options: ProcessOptions,
+  runtime: ProcessRuntime = nodeRuntime,
+): Promise<ProcessOutput> {
   if (options.signal?.aborted) {
     return Promise.reject(new CliAbortedError());
   }
-  const posix = process.platform !== 'win32';
+  const { file, args: argv, ...spawnOptions } = cliInvocation(bash, cli, args, runtime.platform);
 
-  // execFile hands its options to spawn: `detached` puts the CLI in its own
-  // process group on POSIX, so a timeout or abort also stops git and gh.
+  // execFile hands its options to spawn (detached included).
   const execOptions: ExecFileOptionsWithStringEncoding & { detached: boolean } = {
     cwd: options.cwd,
     env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
     encoding: 'utf8',
     maxBuffer: MAX_BUFFER,
     windowsHide: true,
-    detached: posix,
+    ...spawnOptions,
   };
 
   return new Promise((resolve, reject) => {
@@ -57,7 +96,7 @@ export function runCli(bash: string, cli: string, args: readonly string[], optio
     const stop = (reason: GitflowError): void => {
       if (stopped === undefined) {
         stopped = reason;
-        killTree(child, posix);
+        killTree(child, runtime);
       }
     };
     const onAbort = (): void => stop(new CliAbortedError());
@@ -68,36 +107,31 @@ export function runCli(bash: string, cli: string, args: readonly string[], optio
       options.signal?.removeEventListener('abort', onAbort);
     };
 
-    const child = execFile(
-      bash,
-      [toBashScriptPath(cli, process.platform), ...args],
-      execOptions,
-      (error, stdout, stderr) => {
-        cleanup();
-        if (stopped !== undefined) {
-          reject(stopped);
-          return;
-        }
-        if (error === null) {
-          resolve({ stdout, stderr, exitCode: 0, signal: null });
-          return;
-        }
-        if (typeof error.code === 'number' || error.signal) {
-          resolve({
-            stdout,
-            stderr,
-            exitCode: typeof error.code === 'number' ? error.code : null,
-            signal: error.signal ?? null,
-          });
-          return;
-        }
-        if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
-          reject(new CliProtocolError({ reason: `output larger than ${MAX_BUFFER} bytes`, stdout, stderr }));
-          return;
-        }
-        reject(new GitflowError(`cannot run ${bash}: ${error.message}`, { cause: error }));
-      },
-    );
+    const child = runtime.execFile(file, argv, execOptions, (error, stdout, stderr) => {
+      cleanup();
+      if (stopped !== undefined) {
+        reject(stopped);
+        return;
+      }
+      if (error === null) {
+        resolve({ stdout, stderr, exitCode: 0, signal: null });
+        return;
+      }
+      if (typeof error.code === 'number' || error.signal) {
+        resolve({
+          stdout,
+          stderr,
+          exitCode: typeof error.code === 'number' ? error.code : null,
+          signal: error.signal ?? null,
+        });
+        return;
+      }
+      if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+        reject(new CliProtocolError({ reason: `output larger than ${MAX_BUFFER} bytes`, stdout, stderr }));
+        return;
+      }
+      reject(new GitflowError(`cannot run ${bash}: ${error.message}`, { cause: error }));
+    });
 
     options.signal?.addEventListener('abort', onAbort, { once: true });
     if (options.timeoutMs !== undefined) {
@@ -107,13 +141,32 @@ export function runCli(bash: string, cli: string, args: readonly string[], optio
   });
 }
 
-function killTree(child: ChildProcess, posix: boolean): void {
+/**
+ * Stops the CLI and what it started (git, gh). POSIX: SIGTERM to its
+ * process group. Windows: `taskkill /T /F` on its process tree, as killing
+ * Git for Windows' bash.exe alone leaves its children running.
+ */
+function killTree(child: ChildProcess, runtime: ProcessRuntime): void {
+  const { pid } = child;
+  if (pid === undefined) {
+    child.kill();
+    return;
+  }
   try {
-    if (posix && child.pid !== undefined) {
-      process.kill(-child.pid, 'SIGTERM');
-    } else {
-      child.kill();
+    if (runtime.platform !== 'win32') {
+      runtime.kill(-pid, 'SIGTERM');
+      return;
     }
+    runtime.execFile(
+      taskkillPath(runtime.env),
+      ['/PID', String(pid), '/T', '/F'],
+      { encoding: 'utf8', windowsHide: true },
+      (error) => {
+        if (error !== null) {
+          child.kill();
+        }
+      },
+    );
   } catch {
     child.kill();
   }
@@ -140,8 +193,8 @@ export interface CommandOutcome<R> {
  * when the CLI reports a failure and CliProtocolError when its output is
  * not a valid envelope.
  */
-export async function runCommand<R>(options: RunCommandOptions): Promise<CommandOutcome<R>> {
-  const output = await runCli(options.bash, options.cli, [options.command, ...options.args, '--json'], options);
+export async function runCommand<R>(options: RunCommandOptions, runtime: ProcessRuntime = nodeRuntime): Promise<CommandOutcome<R>> {
+  const output = await runCli(options.bash, options.cli, [options.command, ...options.args, '--json'], options, runtime);
   options.onOutput?.(output);
   const envelope = parseEnvelope(options.command, output);
 
