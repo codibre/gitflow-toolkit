@@ -143,7 +143,8 @@ usage: gitflow status [--fetch] [--json]
 Show where the repository is in the flow: current branch and its type,
 operation in progress, working tree state, version file, open release and
 hotfix branches, the versions 'start release', 'start release --major' and
-'start hotfix' would create, the remote and the GitHub CLI state.
+'start hotfix' would create, the remote, the GitHub CLI state and which
+commands can run now (a hint: each command checks again when it runs).
 
 Read-only: never changes the repository, its refs or the remote. Values
 that cannot be computed are shown as '-' with a warning on stderr.

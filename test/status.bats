@@ -405,3 +405,121 @@ EOF_BRANCHES
   [[ "$output" == *"Next hotfix:    -"* ]]
   [ "$stderr" = "gitflow: warning: no version file found at the repo root (supported: package.json, pyproject.toml, VERSION); set version_adapter or version_file in .gitflow-toolkit" ]
 }
+
+# Action availability hints (advisory: the commands check again).
+
+action() {
+  json_value "$output" "result.actions.$1"
+}
+
+@test "status --json reports every action on a clean develop" {
+  commit_version 1.4.2
+  git switch --quiet develop
+
+  status_json
+
+  [ "$(json_value "$output" result.actions)" = '{"startWork":{"available":true,"reason":null},"startRelease":{"available":true,"reason":null},"startHotfix":{"available":true,"reason":null},"finish":{"available":false,"reason":"'"'finish' applies to release/X.Y.Z, hotfix/X.Y.Z and feat|bugfix|chore|docs/<name> branches (current: 'develop')"'"},"sync":{"available":false,"reason":"nothing to sync: '"'develop' already contains 'main'"'"},"tag":{"available":false,"reason":"'"'tag' must run on 'main' (current: 'develop')"'"}}' ]
+}
+
+@test "status --json on a dirty develop reports why start is unavailable" {
+  commit_version 1.4.2
+  git switch --quiet develop
+  printf 'dirty\n' >>README.md
+
+  status_json
+
+  [ "$(action startRelease)" = '{"available":false,"reason":"working tree has uncommitted or untracked changes; commit or stash them first"}' ]
+  [ "$(action startWork.available)" = false ]
+  [ "$(action startHotfix.available)" = false ]
+}
+
+@test "status --json with an open release reports start release as unavailable" {
+  commit_version 1.4.2
+  git push --quiet origin develop:refs/heads/release/1.5.0
+  git fetch --quiet origin
+
+  status_json
+
+  [ "$(action startRelease)" = "{\"available\":false,\"reason\":\"a release is already open on 'origin': release/1.5.0; finish it before starting another\"}" ]
+  [ "$(action startHotfix.available)" = true ]
+  [ "$(action sync.available)" = false ]
+}
+
+@test "status --json reports the version error as the start release reason" {
+  status_json
+
+  [ "$(action startRelease.available)" = false ]
+  [[ "$(action startRelease.reason)" == '"no version file found at the repo root'* ]]
+  [[ "$(action startHotfix.reason)" == '"no version file found at the repo root'* ]]
+  [ "$(action startWork.available)" = true ]
+}
+
+@test "status --json on a release branch reports finish as available" {
+  commit_version 1.4.2
+  git switch --quiet -c release/1.5.0 develop
+
+  status_json
+
+  [ "$(action finish)" = '{"available":true,"reason":null}' ]
+  [ "$(action tag.available)" = false ]
+}
+
+@test "status --json on a work branch reports finish as available" {
+  commit_version 1.4.2
+  git switch --quiet -c feat/login develop
+
+  status_json
+
+  [ "$(action finish.available)" = true ]
+}
+
+@test "status --json on main reports tag as available and finish as not" {
+  commit_version 1.4.2
+
+  status_json
+
+  [ "$(action tag)" = '{"available":true,"reason":null}' ]
+  [ "$(action finish.available)" = false ]
+}
+
+@test "status --json reports tag as unavailable when the tag is on another commit" {
+  commit_version 1.4.2
+  git tag -a v1.4.2 -m "Release 1.4.2" HEAD~1
+
+  status_json
+
+  [ "$(action tag)" = "{\"available\":false,\"reason\":\"tag 'v1.4.2' already exists on a different commit\"}" ]
+}
+
+@test "status --json reports sync as available when main is ahead" {
+  commit_version 1.4.2
+  git commit --quiet --allow-empty -m "fix: hotfix on main"
+  git push --quiet origin main
+  git fetch --quiet origin
+
+  status_json
+
+  [ "$(action sync)" = '{"available":true,"reason":null}' ]
+}
+
+@test "status --json on a detached HEAD reports branch actions as unavailable" {
+  commit_version 1.4.2
+  git switch --quiet --detach HEAD
+
+  status_json
+
+  [ "$(action finish.reason)" = '"HEAD is detached; check out a branch first"' ]
+  [ "$(action startWork.available)" = false ]
+}
+
+@test "status prints the actions in the human summary" {
+  commit_version 1.4.2
+  git switch --quiet develop
+  printf 'dirty\n' >>README.md
+
+  with_gh_stub status
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'Actions:\n  start work     unavailable: working tree has uncommitted or untracked changes; commit or stash them first'* ]]
+  [[ "$output" == *"  sync           unavailable: nothing to sync: 'develop' already contains 'main'"* ]]
+}

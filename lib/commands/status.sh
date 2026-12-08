@@ -128,10 +128,14 @@ EOF_VERSION
 
   status_try status_next minor "$GF_DEVELOP_BRANCH"
   STATUS_NEXT_RELEASE="$(status_value)"
+  STATUS_NEXT_RELEASE_ERROR="$STATUS_ERROR"
   status_try status_next major "$GF_DEVELOP_BRANCH"
   STATUS_NEXT_MAJOR="$(status_value)"
   status_try status_next patch "$GF_MAIN_BRANCH"
   STATUS_NEXT_HOTFIX="$(status_value)"
+  STATUS_NEXT_HOTFIX_ERROR="$STATUS_ERROR"
+
+  status_collect_actions
 
   STATUS_GH_INSTALLED=false
   STATUS_GH_AUTHENTICATED=false
@@ -141,6 +145,92 @@ EOF_VERSION
       STATUS_GH_AUTHENTICATED=true
     fi
   fi
+}
+
+# Each hint runs the checks of its command, in the same order and with the
+# same messages, minus the fetch; the commands check again when they run.
+STATUS_ACTIONS="startWork startRelease startHotfix finish sync tag"
+
+status_collect_actions() {
+  status_hint startWork status_can_start_work
+  status_hint startRelease status_can_start_release
+  [ -n "$STATUS_HINT_REASON_startRelease" ] || [ -n "$STATUS_NEXT_RELEASE" ] ||
+    status_hint_set startRelease "${STATUS_NEXT_RELEASE_ERROR:-the next release version is unknown}"
+  status_hint startHotfix status_can_start_hotfix
+  [ -n "$STATUS_HINT_REASON_startHotfix" ] || [ -n "$STATUS_NEXT_HOTFIX" ] ||
+    status_hint_set startHotfix "${STATUS_NEXT_HOTFIX_ERROR:-the next hotfix version is unknown}"
+  status_hint finish status_can_finish
+  status_hint sync status_can_sync
+  status_hint tag status_can_tag
+}
+
+# status_hint <action> <predicate>: STATUS_HINT_REASON_<action> is empty when
+# the action is available, else the reason it is not.
+status_hint() {
+  local reason=''
+  status_run "$2"
+  if [ "$STATUS_RC" -ne 0 ]; then
+    reason="${STATUS_ERROR:-the checks of this command failed}"
+  fi
+  status_hint_set "$1" "$reason"
+}
+
+status_hint_set() {
+  printf -v "STATUS_HINT_REASON_$1" '%s' "$2"
+}
+
+# Prints the reason recorded for an action (empty when available).
+status_hint_reason() {
+  local var="STATUS_HINT_REASON_$1"
+  printf '%s' "${!var-}"
+}
+
+status_can_start_work() {
+  git_assert_repo
+  git_assert_remote
+  git_assert_clean
+  start_require_remote_branch "$GF_DEVELOP_BRANCH"
+}
+
+status_can_start_release() {
+  status_can_start_work
+  start_assert_no_open_release
+}
+
+status_can_start_hotfix() {
+  git_assert_repo
+  git_assert_remote
+  git_assert_clean
+  start_require_remote_branch "$GF_MAIN_BRANCH"
+}
+
+status_can_finish() {
+  git_assert_repo
+  git_assert_remote
+  git_assert_clean
+  finish_assert_branch "$(git_current_branch)"
+}
+
+status_can_sync() {
+  local remote target
+  git_assert_repo
+  git_assert_remote
+  remote="$(git_remote_name)"
+  git_remote_branch_exists "$GF_MAIN_BRANCH" ||
+    die "branch '${remote}/${GF_MAIN_BRANCH}' not found on '${remote}'"
+  target="$(sync_target)"
+  [ "$(git rev-list --count "${remote}/${target}..${remote}/${GF_MAIN_BRANCH}")" -ne 0 ] ||
+    die "nothing to sync: '${target}' already contains '${GF_MAIN_BRANCH}'"
+}
+
+status_can_tag() {
+  local version
+  git_assert_repo
+  git_assert_remote
+  tag_assert_main_branch
+  adapter_detect
+  version="$(tag_committed_version)"
+  tag_exists_on "${GF_TAG_PREFIX}${version}" "$(git rev-parse HEAD)" || true
 }
 
 # The output of the last status_run, or nothing when it failed.
@@ -244,6 +334,16 @@ EOF_BRANCHES
     hotfix "$(status_json_str "$STATUS_NEXT_HOTFIX")")"
   json_result_set remote "$remote"
   json_result_set gh "$(json_obj installed "$STATUS_GH_INSTALLED" authenticated "$STATUS_GH_AUTHENTICATED")"
+
+  local action reason available actions=''
+  for action in $STATUS_ACTIONS; do
+    reason="$(status_hint_reason "$action")"
+    available=true
+    [ -z "$reason" ] || available=false
+    actions="${actions:+${actions},}$(json_str "$action"):$(json_obj \
+      available "$available" reason "$(status_json_str "$reason")")"
+  done
+  json_result_set actions "{${actions}}"
 }
 
 # status_line <label> <value>: "-" stands for an unknown or empty value.
@@ -293,4 +393,20 @@ EOF_BRANCHES
   status_line "Remote" "$remote"
   status_line "GitHub CLI" "$gh"
   status_line "Toolkit" "$STATUS_CLI_VERSION"
+
+  local action reason
+  printf 'Actions:\n'
+  for action in $STATUS_ACTIONS; do
+    reason="$(status_hint_reason "$action")"
+    printf '  %-14s %s\n' "$(status_action_label "$action")" "${reason:+unavailable: }${reason:-available}"
+  done
+}
+
+status_action_label() {
+  case "$1" in
+    startWork) printf 'start work' ;;
+    startRelease) printf 'start release' ;;
+    startHotfix) printf 'start hotfix' ;;
+    *) printf '%s' "$1" ;;
+  esac
 }
