@@ -37,3 +37,20 @@ create_scenario() {
 
   export SCENARIO_REMOTE SCENARIO_WORK
 }
+
+# json_value <json> <path>: prints the value at a dot-separated path (array
+# indices as numbers) re-encoded as compact JSON, so tests compare it with a
+# literal such as '"release/1.5.0"', 'true' or 'null'. Fails if <json> is not
+# exactly one JSON object or the path does not exist.
+json_value() {
+  python3 -I -c '
+import json, sys
+doc = json.loads(sys.argv[1])
+if not isinstance(doc, dict):
+    sys.exit("not a JSON object")
+value = doc
+for key in [k for k in sys.argv[2].split(".") if k]:
+    value = value[int(key)] if isinstance(value, list) else value[key]
+print(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
+' "$1" "${2-}"
+}
