@@ -1,0 +1,7 @@
+node_modules/
+packages/*/dist/
+packages/*/out/
+packages/*/coverage/
+packages/vscode/cli/
+*.vsix
+*.tsbuildinfo

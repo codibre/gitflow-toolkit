@@ -44,6 +44,19 @@ run_installer() {
   [ "$output" = "0.10.0" ]
 }
 
+@test "install.sh ignores package tags when picking the latest release" {
+  create_toolkit_repo 0.2.0 0.3.0
+  git -C "${BATS_TEST_TMPDIR}/toolkit-work" tag vscode-v9.9.9
+  git -C "${BATS_TEST_TMPDIR}/toolkit-work" tag mcp-v9.9.9
+  git -C "${BATS_TEST_TMPDIR}/toolkit-work" push --quiet --tags "$TOOLKIT_REPO"
+
+  run_installer
+
+  [ "$status" -eq 0 ]
+  run --separate-stderr "${INSTALL_BIN}/gitflow" --version
+  [ "$output" = "0.3.0" ]
+}
+
 @test "install.sh installs the version given in GITFLOW_VERSION" {
   create_toolkit_repo 0.1.0 0.2.0
 
@@ -163,4 +176,14 @@ run_installer() {
   [ "$status" -eq 0 ]
   [ -x "${stage}/opt/gf/share/gitflow-toolkit/bin/gitflow" ]
   [ "$(readlink "${stage}/opt/gf/bin/gitflow")" = "/opt/gf/share/gitflow-toolkit/bin/gitflow" ]
+}
+
+@test "make install copies only the CLI files, not the npm workspace" {
+  local stage="${BATS_TEST_TMPDIR}/stage"
+
+  run make -C "$GITFLOW_ROOT" install PREFIX=/opt/gf DESTDIR="$stage"
+
+  [ "$status" -eq 0 ]
+  run env LC_ALL=C ls -A "${stage}/opt/gf/share/gitflow-toolkit"
+  [ "$output" = "$(printf '%s\n' LICENSE VERSION adapters bin lib)" ]
 }
