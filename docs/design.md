@@ -100,6 +100,16 @@ version_adapter=auto    # auto | node | python | text
 version_file=           # optional, for monorepos or subfolders
 ```
 
+## Machine-readable output
+
+Integrations (editor extensions, scripts, AI assistants) never parse human text and never re-implement the flow: they run the CLI with `--json` and read one JSON document from stdout.
+
+- `--json` is accepted by `start`, `finish`, `sync`, `tag` and `status`. When it is present, stdout is redirected to stderr for the whole run and the document is printed on a separate file descriptor, so no git, gh or info line can reach stdout. Without it, output is unchanged.
+- The document is an envelope with `schemaVersion` (`1`), `command`, `ok`, `exitCode`, `result`, `warnings` and `error`. Fields may be added within a schema version, never removed or retyped.
+- `die`, `usage_error` and `warn` record their messages in a per-run temporary directory, because they often run inside `$(...)` subshells; the top-level shell prints the document from its `EXIT` trap, which subshells do not inherit. A failure therefore still reports the partial `result` and the same error message the human mode prints.
+- Encoding is pure bash (escapes for `"`, `\` and control characters, UTF-8 passed through), keeping "only `git` and `bash`".
+- `gitflow status` is read-only and uses local refs unless `--fetch` is given, because editors run it after every git change. Fields it cannot compute become `null` with a warning. Its next versions come from the same resolver as `start`, and its action hints run the commands' own checks; they stay advisory.
+
 ## Distribution
 
 Git only for now: `install.sh` clones a release tag into the user's home and links `gitflow` into `~/.local/bin`; `make install` copies a checkout under `PREFIX` (default `/usr/local`); projects may also pin it as a submodule. Package-manager distribution (e.g. a Homebrew tap) may come later.
@@ -107,5 +117,5 @@ Git only for now: `install.sh` clones a release tag into the user's home and lin
 ## Quality
 
 - Shell code checked with `shellcheck`.
-- Behavior tested with `bats` against temporary git repositories (branch creation, bumps per adapter, concurrency guards, finish without `gh`).
+- Behavior tested with `bats` against temporary git repositories (branch creation, bumps per adapter, concurrency guards, finish without `gh`, JSON output).
 - MIT licensed, documentation in English.

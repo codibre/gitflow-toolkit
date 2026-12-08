@@ -261,3 +261,71 @@ run_full_cycle() {
 @test "full release and hotfix cycle (text)" {
   run_full_cycle text
 }
+
+# Runs a toolkit command with --json: requires success, exactly one JSON
+# document on stdout with ok true, and a remote main/develop left alone.
+toolkit_json() {
+  local before
+  before="$(remote_git rev-parse refs/heads/main refs/heads/develop)"
+  : >"$GH_STUB_LOG"
+  run --separate-stderr gitflow "$@" --json
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 1 ]
+  [ "$(json_value "$output" ok)" = true ]
+  [ "$(json_value "$output" command)" = "\"$1\"" ]
+  [ "$(remote_git rev-parse refs/heads/main refs/heads/develop)" = "$before" ]
+}
+
+@test "full cycle with --json: every command prints one parseable document" {
+  start_at_version text 1.4.2
+
+  toolkit_json status
+  [ "$(json_value "$output" result.next)" = '{"release":"1.5.0","majorRelease":"2.0.0","hotfix":"1.4.3"}' ]
+  [ "$(json_value "$output" result.actions.startWork.available)" = true ]
+
+  toolkit_json start feat login
+  [ "$(json_value "$output" result.branch)" = '"feat/login"' ]
+  printf 'login\n' >login.txt
+  git add login.txt
+  git commit --quiet -m "feat: add login form"
+  toolkit_json finish
+  [ "$(json_value "$output" result.base)" = '"develop"' ]
+  [ "$(json_value "$output" result.mergeMethod)" = '"rebase"' ]
+  [ "$(json_value "$output" result.pullRequest.state)" = '"created"' ]
+  assert_pr develop feat/login "feat: add login form"
+  simulate_rebase_merge feat/login develop
+
+  git fetch --quiet --prune origin
+  toolkit_json status
+  local next_release
+  next_release="$(json_text "$output" result.next.release)"
+  toolkit_json start release
+  [ "$(json_value "$output" result.branch)" = "\"release/${next_release}\"" ]
+  [ "$(json_value "$output" result.pushed)" = true ]
+  toolkit_json status
+  [ "$(json_value "$output" result.branchType)" = '"release"' ]
+  [ "$(json_value "$output" result.openRelease)" = "\"release/${next_release}\"" ]
+  [ "$(json_value "$output" result.actions.finish.available)" = true ]
+  toolkit_json finish
+  [ "$(json_value "$output" result.base)" = '"main"' ]
+  [ "$(json_value "$output" result.mergeMethod)" = '"merge"' ]
+  simulate_merge_commit "release/${next_release}" main
+
+  pull_main
+  toolkit_json tag
+  [ "$(json_value "$output" result.tag)" = "\"v${next_release}\"" ]
+  [ "$(json_value "$output" result.created)" = true ]
+  [ "$(remote_sha "v${next_release}")" = "$(remote_sha main)" ]
+
+  toolkit_json sync
+  [ "$(json_value "$output" result.upToDate)" = false ]
+  [ "$(json_value "$output" result.base)" = '"develop"' ]
+  assert_pr develop main "chore(release): back-merge main into develop"
+  simulate_merge_commit main develop
+
+  git fetch --quiet --prune origin
+  toolkit_json status
+  [ "$(json_value "$output" result.next.release)" = '"1.6.0"' ]
+  [ "$(json_value "$output" result.next.hotfix)" = '"1.5.1"' ]
+  [ "$(json_value "$output" warnings)" = '[]' ]
+}

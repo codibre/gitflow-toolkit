@@ -7,6 +7,7 @@ Derived from the approved cli-core design (testing strategy section).
 - `bats-core` 1.10+ — all tests (`test/*.bats`)
 - `shellcheck` 0.9+ — every shell file (`bin/gitflow`, `install.sh`, `lib/**/*.sh`, `adapters/node`, `adapters/text`, `test/helpers/*.bash`)
 - Adapter runtimes for adapter tests: Node.js LTS, Python 3.11+
+- `python3` also parses the `--json` output in tests (`json_value` / `json_text` in `test/helpers/common.bash`); the CLI itself never needs it
 
 ## Test Types
 
@@ -43,3 +44,4 @@ Derived from the approved cli-core design (testing strategy section).
 | quick | `bats test/<module>.bats` |
 | full | `make check` (= `make lint` + `bats test/`) |
 | bash 3.2 (macOS) | `GITFLOW_TEST_BASH=/bin/bash make check` |
+| bash 3.2 (Linux, Docker) | copy the checkout into the `bash:3.2` image (`apk add git bats python3 nodejs`) and run `GITFLOW_TEST_BASH=/usr/local/bin/bash bats test/` |

@@ -93,11 +93,11 @@ T5.1 ──→ T5.2 ──→ T5.3 ──┬→ T5.4 [P] ──┬──→ T5.6
 
 **Done when**:
 
-- [ ] `json_str` round-trips `"`, `\`, `\n`, `\t`, `\r`, U+0001, U+001F, `é`, `日本` (checked by `python3 -c 'import json,sys; print(json.load(sys.stdin))'`)
-- [ ] `json_finish` emits the envelope with keys in the documented order; last `json_result_set` wins per key
-- [ ] Works under bash 3.2 (`GITFLOW_TEST_BASH=/bin/bash`) with `set -euo pipefail`
-- [ ] Gate check passes: `bats test/json.bats` and `make lint`
-- [ ] Test count: ≥ 298 + new `json.bats` tests
+- [x] `json_str` round-trips `"`, `\`, `\n`, `\t`, `\r`, U+0001, U+001F, `é`, `日本` (checked by `python3 -c 'import json,sys; print(json.load(sys.stdin))'`)
+- [x] `json_finish` emits the envelope with keys in the documented order; last `json_result_set` wins per key
+- [x] Works under bash 3.2 (`GITFLOW_TEST_BASH=/bin/bash`) with `set -euo pipefail`
+- [x] Gate check passes: `bats test/json.bats` and `make lint`
+- [x] Test count: ≥ 298 + new `json.bats` tests
 
 **Tests**: unit
 **Gate**: quick
@@ -118,13 +118,13 @@ T5.1 ──→ T5.2 ──→ T5.3 ──┬→ T5.4 [P] ──┬──→ T5.6
 
 **Done when**:
 
-- [ ] `gitflow finish --json` on `develop` → stdout is one JSON object with `ok:false`, `exitCode:1`, `error.message` equal to the human message; stderr keeps `gitflow: error: …`; exit 1
-- [ ] `gitflow start --json` (missing type) → `exitCode:2`, exit 2
-- [ ] A `die` raised inside `$(...)` (e.g. `tag` with an invalid version file) still produces `error.message`
-- [ ] `gitflow start --help --json` prints human help; `gitflow --version` unchanged
-- [ ] Every existing test passes unchanged (JSON-02)
-- [ ] Gate check passes: `make check`
-- [ ] Test count: ≥ previous + new `cli.bats` cases
+- [x] `gitflow finish --json` on `develop` → stdout is one JSON object with `ok:false`, `exitCode:1`, `error.message` equal to the human message; stderr keeps `gitflow: error: …`; exit 1
+- [x] `gitflow start --json` (missing type) → `exitCode:2`, exit 2
+- [x] A `die` raised inside `$(...)` (e.g. `tag` with an invalid version file) still produces `error.message`
+- [x] `gitflow start --help --json` prints human help; `gitflow --version` unchanged
+- [x] Every existing test passes unchanged (JSON-02)
+- [x] Gate check passes: `make check`
+- [x] Test count: ≥ previous + new `cli.bats` cases
 
 **Tests**: integration
 **Gate**: full
@@ -145,11 +145,11 @@ T5.1 ──→ T5.2 ──→ T5.3 ──┬→ T5.4 [P] ──┬──→ T5.6
 
 **Done when**:
 
-- [ ] `start feat x --json` → `{branch:"feat/x", type:"feat", base:"origin/develop", pushed:false}`
-- [ ] `start release --json` → includes `version`, `commit` (40-hex), `pushed:true`
-- [ ] Failed push (REL-06 scenario) → `ok:false` with `result.branch` and `result.pushed:false`
-- [ ] Gate check passes: `bats test/start-work.bats test/start-release.bats test/start-hotfix.bats`
-- [ ] Test count: ≥ previous + ≥ 4 new tests
+- [x] `start feat x --json` → `{branch:"feat/x", type:"feat", base:"origin/develop", pushed:false}`
+- [x] `start release --json` → includes `version`, `commit` (40-hex), `pushed:true`
+- [x] Failed push (REL-06 scenario) → `ok:false` with `result.branch` and `result.pushed:false`
+- [x] Gate check passes: `bats test/start-work.bats test/start-release.bats test/start-hotfix.bats`
+- [x] Test count: ≥ previous + ≥ 4 new tests
 
 **Tests**: integration
 **Gate**: quick
@@ -168,10 +168,10 @@ T5.1 ──→ T5.2 ──→ T5.3 ──┬→ T5.4 [P] ──┬──→ T5.6
 
 **Done when**:
 
-- [ ] `pullRequest.state` is `created` or `existing` per stub; `null` + `compareUrl` when gh is missing; both `null` for non-GitHub remotes
-- [ ] `sync --json` with nothing to sync → `upToDate:true`, `pullRequest:null`
-- [ ] Gate check passes: `bats test/pr.bats test/finish.bats test/sync.bats`
-- [ ] Test count: ≥ previous + ≥ 5 new tests
+- [x] `pullRequest.state` is `created` or `existing` per stub; `null` + `compareUrl` when gh is missing; both `null` for non-GitHub remotes
+- [x] `sync --json` with nothing to sync → `upToDate:true`, `pullRequest:null`
+- [x] Gate check passes: `bats test/pr.bats test/finish.bats test/sync.bats`
+- [x] Test count: ≥ previous + ≥ 5 new tests
 
 **Tests**: integration
 **Gate**: quick
@@ -189,9 +189,9 @@ T5.1 ──→ T5.2 ──→ T5.3 ──┬→ T5.4 [P] ──┬──→ T5.6
 
 **Done when**:
 
-- [ ] First run `created:true, pushed:true`; second run `created:false`; tag on another commit → `ok:false`
-- [ ] Gate check passes: `bats test/tag.bats`
-- [ ] Test count: ≥ previous + ≥ 3 new tests
+- [x] First run `created:true, pushed:true`; second run `created:false`; tag on another commit → `ok:false`
+- [x] Gate check passes: `bats test/tag.bats`
+- [x] Test count: ≥ previous + ≥ 3 new tests
 
 **Tests**: integration
 **Gate**: quick
@@ -210,14 +210,14 @@ T5.1 ──→ T5.2 ──→ T5.3 ──┬→ T5.4 [P] ──┬──→ T5.6
 
 **Done when**:
 
-- [ ] Scenario `1.4.2` + remote `hotfix/1.4.3`: `next.release=1.5.0`, `next.majorRelease=2.0.0`, `next.hotfix=1.4.4`, `openHotfixes=["hotfix/1.4.3"]`
-- [ ] Values equal what `start release`, `start release --major`, `start hotfix` create in the same scenario (STAT-07)
-- [ ] Detached HEAD, mid-rebase, no version file, two version files, missing remote `develop` → exit 0, `null` fields, warnings
-- [ ] Outside a repo → exit 1; status never changes `git for-each-ref` output or the work tree (snapshot before/after)
-- [ ] `--fetch` fetches; without it, no fetch (remote bare repo updated behind the clone is not seen)
-- [ ] `git_assert_repo` behavior unchanged (`git.bats` green)
-- [ ] Gate check passes: `make check`
-- [ ] Test count: ≥ previous + ≥ 10 new tests
+- [x] Scenario `1.4.2` + remote `hotfix/1.4.3`: `next.release=1.5.0`, `next.majorRelease=2.0.0`, `next.hotfix=1.4.4`, `openHotfixes=["hotfix/1.4.3"]`
+- [x] Values equal what `start release`, `start release --major`, `start hotfix` create in the same scenario (STAT-07)
+- [x] Detached HEAD, mid-rebase, no version file, two version files, missing remote `develop` → exit 0, `null` fields, warnings
+- [x] Outside a repo → exit 1; status never changes `git for-each-ref` output or the work tree (snapshot before/after)
+- [x] `--fetch` fetches; without it, no fetch (remote bare repo updated behind the clone is not seen)
+- [x] `git_assert_repo` behavior unchanged (`git.bats` green)
+- [x] Gate check passes: `make check`
+- [x] Test count: ≥ previous + ≥ 10 new tests
 
 **Tests**: integration
 **Gate**: full
@@ -236,10 +236,10 @@ T5.1 ──→ T5.2 ──→ T5.3 ──┬→ T5.4 [P] ──┬──→ T5.6
 
 **Done when**:
 
-- [ ] Dirty `develop`: `startRelease.available=false`, reason mentions uncommitted changes
-- [ ] On `release/1.5.0`: `finish.available=true`; on `main`: `tag.available=true`, `finish.available=false`
-- [ ] Gate check passes: `bats test/status.bats`
-- [ ] Test count: ≥ previous + ≥ 4 new tests
+- [x] Dirty `develop`: `startRelease.available=false`, reason mentions uncommitted changes
+- [x] On `release/1.5.0`: `finish.available=true`; on `main`: `tag.available=true`, `finish.available=false`
+- [x] Gate check passes: `bats test/status.bats`
+- [x] Test count: ≥ previous + ≥ 4 new tests
 
 **Tests**: integration
 **Gate**: quick
@@ -257,10 +257,10 @@ T5.1 ──→ T5.2 ──→ T5.3 ──┬→ T5.4 [P] ──┬──→ T5.6
 
 **Done when**:
 
-- [ ] e2e: start feat → start release → finish → tag → sync, each with `--json`, every stdout parses
-- [ ] README documents `status`, `--fetch`, `--json`, envelope, `schemaVersion` rule
+- [x] e2e: start feat → start release → finish → tag → sync, each with `--json`, every stdout parses
+- [x] README documents `status`, `--fetch`, `--json`, envelope, `schemaVersion` rule
 - [ ] Gate check passes: `make check`; macOS job green (`GITFLOW_TEST_BASH=/bin/bash make check`)
-- [ ] Test count: ≥ previous + ≥ 1
+- [x] Test count: ≥ previous + ≥ 1
 
 **Tests**: e2e
 **Gate**: full

@@ -1,7 +1,7 @@
 # State
 
-**Last Updated:** 2026-12-01
-**Current Work:** cli-core delivered (PRs #1–#24, all merged into `develop`, CI green on Linux and macOS). Next: first release `0.1.0` with the toolkit's own flow, then Milestone 2.
+**Last Updated:** 2026-12-07
+**Current Work:** ide-integration D1 (`feat/cli-json-output`): `--json` on every command and `gitflow status` implemented; next D2 (`feat/ts-client`).
 
 ---
 
@@ -91,6 +91,13 @@
 **Trade-off:** Per-task history lives in pull requests, not in the tree.
 **Impact:** Spec traceability points to test files instead of tasks.
 
+### AD-013: CLI JSON contract (2026-12-07)
+
+**Decision:** `start`, `finish`, `sync`, `tag` and `status` accept `--json` and then print exactly one JSON envelope (`schemaVersion`, `command`, `ok`, `exitCode`, `result`, `warnings`, `error`) on stdout; stdout is redirected to stderr for the run and the document goes out on fd 3 from the top-level `EXIT` trap. Within `schemaVersion` 1 fields may only be added. `result` is always an object (partial on failure).
+**Reason:** Integrations (IDE extension, MCP server) must not scrape human text nor re-implement the flow; temp files survive the `$(...)` subshells where `die`/`warn` run.
+**Trade-off:** JSON mode needs `mktemp` and `rm` besides git and bash; encoding is pure bash (no `jq`).
+**Impact:** `lib/json.sh`, hooks in `die`/`usage_error`/`warn`/`adapter_run`, result fields in each command, new `gitflow status`.
+
 ---
 
 ## Active Blockers
@@ -114,6 +121,13 @@ None.
 **Problem:** Rebase merge rewrites SHAs, so the stacked branch carries a duplicate of the base commit.
 **Solution:** GitHub skipped the already-applied patch when rebasing the stacked PR (#14–#16 over #13); retarget the PR to `develop` after the base merges.
 **Prevents:** Unnecessary waits between dependent PRs.
+
+### L-003: errexit is ignored inside functions called from a condition
+
+**Context:** `gitflow status` computes each field through a wrapper that tolerates failures.
+**Problem:** Calling the resolver from `if f; then` or `f || ...` disables `set -e` for everything `f` runs, even inside a subshell that sets `-e` again; `resolve_next` then went on after a failed `current="$(...)"` and reported a bogus "invalid version ''".
+**Solution:** Run the function in a `( set -e; ... )` subshell called as a plain command and read its status from a variable (`status_run` sets `STATUS_RC` and always returns 0).
+**Prevents:** Silent continuation after errors when reusing command functions as predicates.
 
 ---
 

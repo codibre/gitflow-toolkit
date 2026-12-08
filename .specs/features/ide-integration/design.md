@@ -104,7 +104,7 @@ sequenceDiagram
 - **Location**: `lib/json.sh`
 - **Interfaces**:
   - `json_str <text>` — prints a JSON string literal. Escapes `\` and `"` with parameter expansion, `\n \r \t \b \f` explicitly, any other byte < 0x20 as `\u00XX` (loop under `LC_ALL=C`); bytes ≥ 0x80 pass through (valid UTF-8 stays valid JSON) (JSON-05).
-  - `json_bool <0|1|true|false>`, `json_null`, `json_num <int>`
+  - `json_bool <0|1|true|false>` (`1`/`true` → `true`), `json_null`, `json_num <int>`
   - `json_arr <json-value>...`, `json_obj <key> <json-value> [<key> <json-value>...]` — values are already-encoded JSON
   - `json_enabled` — true when JSON mode is active
   - `json_begin <command>` — creates `GF_JSON_DIR` (`mktemp -d`), `exec 3>&1 1>&2` (every existing `info`/git/gh line now goes to stderr; fd 3 is reserved for the document), installs `trap 'json_finish $?' EXIT`
@@ -116,7 +116,7 @@ sequenceDiagram
 
 #### lib/core.sh (modify)
 
-- `die`/`usage_error`: when `GF_JSON_DIR` is set, also write the message to `$GF_JSON_DIR/error` (overwrite) before exiting. Human stderr output stays identical (JSON-02, JSON-04).
+- `die`/`usage_error`: when `GF_JSON_DIR` is set, also write the message to `$GF_JSON_DIR/error` (overwrite) before exiting. Human stderr output stays identical (JSON-02, JSON-04). Version adapters are separate executables that print their own `gitflow: error:` line; `adapter_run` records the last one so the document carries it too.
 - `warn`: when `GF_JSON_DIR` is set, also append the message to `$GF_JSON_DIR/warnings`.
 
 #### bin/gitflow (modify)
@@ -135,7 +135,7 @@ sequenceDiagram
 | `tag` | `tag`, `version`, `commit`, `created`, `pushed` | `cmd_tag` both branches |
 | `pr_open` | `pullRequest` (`{url, state}` or `null`), `compareUrl` (string or `null`) | `pr_open`, `pr_print_fallback` |
 
-`pr_open` runs `gh` with `NO_COLOR=1` in JSON mode; `pr_last_line` already strips noise; trailing CR stripped before encoding.
+`pr_open` runs `gh` with `NO_COLOR=1` and `GH_FORCE_TTY` unset in JSON mode (`pr_gh`); `pr_last_line` already strips noise; trailing CR stripped before encoding. `compareUrl` is set only by the fallback (no `gh`), `null` when `gh` handled the pull request.
 
 #### lib/commands/status.sh (new)
 
@@ -144,12 +144,12 @@ sequenceDiagram
 - **Logic**:
   1. `git rev-parse --is-inside-work-tree` else `die` (STAT-06); `config_load` (a malformed config is a hard error, as in every command).
   2. `--fetch` → `git_assert_remote` + `git_fetch`.
-  3. Each field computed by `status_try <fn>`: runs `fn` in a subshell with `GF_JSON_DIR` unset, captures stdout as the value and the `gitflow: error:` line from stderr as a warning; failure → field `null` (STAT-04).
+  3. Each field computed by `status_try <fn>`: runs `fn` in a subshell with `GF_JSON_DIR` unset, captures stdout as the value and the `gitflow: error:`/`gitflow: warning:` lines from stderr as warnings (each reported once); failure → field `null` (STAT-04). The subshell runs with `set -e` outside any `if`/`||` condition and reports its status in `STATUS_RC`: bash ignores `errexit` inside a function called from a condition, which would let the resolver continue after a failed `$(...)` (see L-003).
   4. `branchType` from the branch name: `feat|bugfix|chore|docs/<name>`, `release|hotfix/<semver>`, `GF_MAIN_BRANCH` → `main`, `GF_DEVELOP_BRANCH` → `develop`, else `other`; detached → `detached` (STAT-05).
   5. `next.release` = `resolve_next minor <remote>/<develop>`, `next.majorRelease` = `resolve_next major …`, `next.hotfix` = `resolve_next patch <remote>/<main>` (STAT-07).
   6. `gh.installed` = `command -v gh`; `gh.authenticated` = `gh auth status` exit code (open question 2 in spec).
   7. `actions` (HINT): predicates reuse command functions (`finish_branch_version`, branch-type match, `git status --porcelain`, `start_assert_no_open_release`, `sync_target` + `rev-list --count`), each wrapped by `status_try`; reason = captured error message.
-- **Human output** (non-JSON): fixed-width `Label: value` lines, one per field group; `-` for null values.
+- **Human output** (non-JSON): fixed-width `Label: value` lines, one per field group; `-` for null values; then an `Actions:` list (`available` or `unavailable: <reason>`). Warnings go to stderr.
 
 ### PR 2 — `feat/ts-client`
 
@@ -280,7 +280,7 @@ interface GitflowEnvelope<R> {
   command: 'status' | 'start' | 'finish' | 'sync' | 'tag'
   ok: boolean
   exitCode: 0 | 1 | 2
-  result: R | Partial<R> | null   // partial on failure (JSON-04)
+  result: R | Partial<R>          // always an object; partial on failure (JSON-04)
   warnings: string[]
   error: { message: string } | null
 }
