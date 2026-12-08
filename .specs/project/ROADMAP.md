@@ -24,7 +24,7 @@ The CLI stays the single source of truth; every integration spawns `gitflow --js
 | Extension packaging with bundled CLI; Marketplace and Open VSX publishing | `feat/extension-packaging` | same (PKG, VERS-04) | Planned |
 | MCP server (`packages/mcp`), npm package, registration from the extension | `feat/mcp-server` | same (MCP) | Planned |
 
-Deliverables are sequential (each builds on the previous) and ship as a stack of pull requests. Packages are versioned independently of the CLI (`vscode-vX.Y.Z`, `mcp-vX.Y.Z` tags); see the design's versioning section.
+Deliverables are sequential (each builds on the previous) and ship as a stack of pull requests. The stack ends with `chore/github-release`: the `release` workflow also publishes the GitHub Release for each tag and backfills the missing ones ([features/github-release/spec.md](../features/github-release/spec.md)). Packages are versioned independently of the CLI (`vscode-vX.Y.Z`, `mcp-vX.Y.Z` tags); see the design's versioning section.
 
 ## Later (not committed)
 
