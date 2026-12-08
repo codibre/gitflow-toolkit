@@ -5,11 +5,11 @@ import { type Disposable, Emitter, type Event } from './events';
 // engines.vscode (^1.85.0) and the @types/vscode the extension builds with,
 // so these local types mirror the parts of it the extension uses
 // (@types/vscode 1.101: lm.registerMcpServerDefinitionProvider,
-// McpStdioServerDefinition, McpServerDefinitionProvider). Cursor does not
-// implement it and has its own MCP extension API instead
+// McpStdioServerDefinition, McpServerDefinitionProvider). Cursor exposes that API but lists no
+// server registered through it; it has its own MCP extension API
 // (vscode.cursor.mcp.registerServer / unregisterServer), mirrored by
-// CursorMcpApi. Both are found at runtime; editors without either skip the
-// registration.
+// CursorMcpApi, which wins when present. Both are found at runtime; editors
+// without either skip the registration.
 
 /** Matches `contributes.mcpServerDefinitionProviders[].id` in package.json. */
 export const MCP_PROVIDER_ID = 'gitflow-toolkit.mcp';
@@ -109,16 +109,16 @@ export interface McpRegistration extends Disposable {
 
 /**
  * Registers the bundled MCP server (dist/mcp.js) with the editor, run by
- * the editor's own Node.js so users need no Node.js install: through VS
- * Code's API when the editor has it, else through Cursor's. Returns
+ * the editor's own Node.js so users need no Node.js install: through
+ * Cursor's API when the editor has it, else through VS Code's. Returns
  * undefined, after one log line, when the editor has neither.
  */
 export function registerMcpServer(apis: McpApis, options: McpRegistrationOptions): McpRegistration | undefined {
-  if (apis.vscode !== undefined) {
-    return registerWithVscode(apis.vscode, options);
-  }
   if (apis.cursor !== undefined) {
     return registerWithCursor(apis.cursor, options);
+  }
+  if (apis.vscode !== undefined) {
+    return registerWithVscode(apis.vscode, options);
   }
   options.log('This editor has no MCP server definition API (VS Code 1.101+): the gitflow MCP server is not registered.');
   return undefined;

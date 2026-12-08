@@ -174,14 +174,14 @@ describe('cursorMcpApi', () => {
 });
 
 describe('registerMcpServer on Cursor', () => {
-  it('prefers VS Code’s API when the editor has both', () => {
+  it('prefers Cursor’s API when the editor has both, since Cursor lists no server registered through VS Code’s', () => {
     const vscode = fakeVscode();
     const cursor = fakeCursor();
 
     registerMcpServer({ vscode: mcpApi(vscode.module), cursor: cursorMcpApi(cursor.module) }, options());
 
-    expect(vscode.registered).toHaveLength(1);
-    expect(cursor.calls).toEqual([]);
+    expect(vscode.registered).toEqual([]);
+    expect(cursor.calls).toHaveLength(1);
   });
 
   it('registers the stdio server "gitflow" run by the editor’s own Node.js, with the CLI and the repositories as roots', () => {
