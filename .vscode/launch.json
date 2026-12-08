@@ -1,0 +1,13 @@
+{
+  // F5 "Run Extension": run `npm run build` first (the client and the bundle).
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run Extension",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}/packages/vscode"],
+      "outFiles": ["${workspaceFolder}/packages/vscode/dist/**/*.js"]
+    }
+  ]
+}
