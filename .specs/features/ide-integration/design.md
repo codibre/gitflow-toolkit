@@ -1,0 +1,424 @@
+# IDE Integration Design
+
+**Spec**: `.specs/features/ide-integration/spec.md`
+**Status**: Draft
+
+---
+
+## Architecture Overview
+
+The bash CLI keeps every rule of the flow. A new JSON mode turns each command into a function with a typed result; everything else is a thin layer that spawns the CLI and renders that result. No layer below the CLI talks to git or GitHub on its own, with one exception: the extension listens to the built-in Git extension's change events only as a *refresh signal*, never as a data source.
+
+```mermaid
+graph TD
+    subgraph Editor["VS Code / Cursor (extension host)"]
+        EXT[packages/vscode<br/>views, commands, status bar]
+        REG[MCP definition provider]
+    end
+    subgraph AI["AI client (Copilot agent, Cursor, Claude Code)"]
+        MCPC[MCP client]
+    end
+    MCP[packages/mcp<br/>stdio MCP server]
+    CLIENT[packages/client<br/>locate CLI, execFile, parse JSON, typed errors]
+    CLI[bin/gitflow --json<br/>single source of truth]
+    GIT[(git / gh / adapters)]
+
+    EXT --> CLIENT
+    REG -. spawns .-> MCP
+    MCPC -- stdio --> MCP
+    MCP --> CLIENT
+    CLIENT -- "execFile(bash, [gitflow, cmd, ..., --json])" --> CLI
+    CLI --> GIT
+    EXT -. "refresh signal only" .-> GITEXT[vscode.git API]
+```
+
+Delivery is five sequential pull requests, each `feat/<name>` from `develop`, rebase-merged into `develop`:
+
+```mermaid
+graph LR
+    A[feat/cli-json-output] --> B[feat/ts-client] --> C[feat/vscode-extension] --> D[feat/extension-packaging] --> E[feat/mcp-server]
+```
+
+Flow of "Start release" from the extension:
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant X as Extension
+    participant C as Client
+    participant G as gitflow (bash)
+    U->>X: Gitflow: Start Release
+    X->>C: status(repoRoot)
+    C->>G: status --json
+    G-->>C: {next.release: "1.5.0", next.majorRelease: "2.0.0", ...}
+    X->>U: QuickPick (minor 1.5.0 / major 2.0.0 / explicit)
+    U->>X: minor
+    X->>U: Modal "Create and push release/1.5.0 to origin?"
+    U->>X: Confirm
+    X->>C: start(repoRoot, {type: "release"})
+    C->>G: start release --json
+    G-->>C: {ok: true, result: {branch: "release/1.5.0", version: "1.5.0", pushed: true}}
+    C-->>X: StartResult
+    X->>U: Notification + refresh views
+```
+
+---
+
+## Code Reuse Analysis
+
+### Existing Components to Leverage
+
+| Component | Location | How to Use |
+| --- | --- | --- |
+| Exit-code convention (0/1/2) | `lib/core.sh` | JSON `exitCode` mirrors it; client maps 2 → `GitflowUsageError` |
+| `die`, `usage_error`, `warn`, `info` | `lib/core.sh` | Extended to record error/warnings into the JSON collector; no call site changes |
+| Arg pre-scan before dispatch (`wants_help`) | `bin/gitflow` | Same pattern for `--json` (strip it before `cmd_<name>` sees `$@`) |
+| Command autoload (AD-010) | `bin/gitflow` | `status` is a new file `lib/commands/status.sh`, no dispatcher change |
+| `config_load`, `git_*`, `adapter_detect`, `resolve_current`, `resolve_next` | `lib/*.sh` | `status` composes them; the next-version values are by construction those `start` would use (STAT-07) |
+| `git_assert_repo` operation markers | `lib/git.sh` | Extract the marker loop into `git_operation_in_progress` (prints the operation or nothing) and reuse it in `status` |
+| `pr_open`, `pr_print_fallback`, `git_remote_web_url` | `lib/pr.sh`, `lib/git.sh` | Record `pullRequest`/`compareUrl` as JSON result fields where they already compute them |
+| `finish_branch_version`, `start_assert_no_open_release`, `sync_target` | `lib/commands/*.sh` | Reused as predicates for HINT-01/02 (run in a guarded subshell) |
+| Scenario builder, `gh` stub | `test/helpers/common.bash`, `test/helpers/gh-stub` | All new bats tests |
+| CI matrix | `.github/workflows/ci.yml` | New `packages` job next to `check` |
+| Release automation | `.github/workflows/release.yml` | Untouched; package publish workflows are separate and tag-triggered |
+
+### Integration Points
+
+| System | Integration Method |
+| --- | --- |
+| Toolkit's own version detection | `.gitflow-toolkit` with `version_adapter=text` (auto-detection in `adapter_scan_root` would otherwise die on `package.json` + `VERSION`) |
+| VS Code built-in Git | `vscode.extensions.getExtension('vscode.git').exports.getAPI(1)` → `onDidOpenRepository`, `repository.state.onDidChange` (change signal only); fallback `FileSystemWatcher` on `gitDir`/`gitCommonDir` from `status` |
+| VS Code language-model API | `vscode.lm.registerMcpServerDefinitionProvider` + `contributes.mcpServerDefinitionProviders` (runtime feature-detected; to verify minimum VS Code version and Cursor support) |
+| MCP clients | stdio transport from `@modelcontextprotocol/sdk` |
+| Marketplaces | `@vscode/vsce` (VS Code Marketplace), `ovsx` (Open VSX), npm registry (MCP package) |
+
+---
+
+## Components
+
+### PR 1 — `feat/cli-json-output`
+
+#### lib/json.sh (new)
+
+- **Purpose**: Pure-bash JSON encoding and the per-run result collector.
+- **Location**: `lib/json.sh`
+- **Interfaces**:
+  - `json_str <text>` — prints a JSON string literal. Escapes `\` and `"` with parameter expansion, `\n \r \t \b \f` explicitly, any other byte < 0x20 as `\u00XX` (loop under `LC_ALL=C`); bytes ≥ 0x80 pass through (valid UTF-8 stays valid JSON) (JSON-05).
+  - `json_bool <0|1|true|false>`, `json_null`, `json_num <int>`
+  - `json_arr <json-value>...`, `json_obj <key> <json-value> [<key> <json-value>...]` — values are already-encoded JSON
+  - `json_enabled` — true when JSON mode is active
+  - `json_begin <command>` — creates `GF_JSON_DIR` (`mktemp -d`), `exec 3>&1 1>&2` (every existing `info`/git/gh line now goes to stderr; fd 3 is reserved for the document), installs `trap 'json_finish $?' EXIT`
+  - `json_result_set <key> <json-value>` — appends `key<TAB>value` to `$GF_JSON_DIR/result`; last write wins per key, first-seen order kept
+  - `json_finish <status>` — builds `{schemaVersion, command, ok, exitCode, result, warnings, error}` from the files, prints it on fd 3, removes `GF_JSON_DIR`, exits with `<status>`
+- **Why files, not variables**: `die` and `warn` often run inside `$(...)` subshells (`resolve_next`, `tag_committed_version`); variables set there are lost, files are not. EXIT traps are reset in subshells, so only the top-level process emits the document (to verify under bash 3.2 with a dedicated test).
+- **Dependencies**: `lib/core.sh`
+- **Reuses**: nothing; replaces the need for `jq`
+
+#### lib/core.sh (modify)
+
+- `die`/`usage_error`: when `GF_JSON_DIR` is set, also write the message to `$GF_JSON_DIR/error` (overwrite) before exiting. Human stderr output stays identical (JSON-02, JSON-04).
+- `warn`: when `GF_JSON_DIR` is set, also append the message to `$GF_JSON_DIR/warnings`.
+
+#### bin/gitflow (modify)
+
+- Pre-scan: `--help`/`-h` still wins (JSON-09). Otherwise, if `--json` is among the command's arguments, rebuild `$@` without it (`set --` loop, bash 3.2 safe, empty-array safe under `set -u`) and call `json_begin <cmd>` before dispatch. `--version` and `help` ignore JSON mode.
+- `--json` is honoured for `status`, `start`, `finish`, `sync`, `tag`; `help` and `--version` ignore it and print plain text (keeps HELP-* untouched).
+
+#### Commands (modify) — result fields
+
+| Command | `json_result_set` calls | Where |
+| --- | --- | --- |
+| `start <work>` | `branch`, `type`, `base`, `pushed=false` | `start_work_branch` after `git_create_branch` |
+| `start release\|hotfix` | `branch`, `type`, `base`, `version` (as soon as resolved), `commit` (after commit), `pushed` (after push; `false` before) | `start_versioned_branch` |
+| `finish` | `base`, `head`, `pushed`, `mergeMethod` (`merge` for release/hotfix, `rebase` for work) | `finish_publish` |
+| `sync` | `base` (target), `head`, `upToDate`, `mergeMethod=merge` | `cmd_sync` |
+| `tag` | `tag`, `version`, `commit`, `created`, `pushed` | `cmd_tag` both branches |
+| `pr_open` | `pullRequest` (`{url, state}` or `null`), `compareUrl` (string or `null`) | `pr_open`, `pr_print_fallback` |
+
+`pr_open` runs `gh` with `NO_COLOR=1` in JSON mode; `pr_last_line` already strips noise; trailing CR stripped before encoding.
+
+#### lib/commands/status.sh (new)
+
+- **Purpose**: Read-only report of the flow state (STAT-01..07, HINT-01..02).
+- **Interfaces**: `cmd_status [--fetch]`; `help_status` in `lib/commands/help.sh`; `status` added to `help_overall`.
+- **Logic**:
+  1. `git rev-parse --is-inside-work-tree` else `die` (STAT-06); `config_load` (a malformed config is a hard error, as in every command).
+  2. `--fetch` → `git_assert_remote` + `git_fetch`.
+  3. Each field computed by `status_try <fn>`: runs `fn` in a subshell with `GF_JSON_DIR` unset, captures stdout as the value and the `gitflow: error:` line from stderr as a warning; failure → field `null` (STAT-04).
+  4. `branchType` from the branch name: `feat|bugfix|chore|docs/<name>`, `release|hotfix/<semver>`, `GF_MAIN_BRANCH` → `main`, `GF_DEVELOP_BRANCH` → `develop`, else `other`; detached → `detached` (STAT-05).
+  5. `next.release` = `resolve_next minor <remote>/<develop>`, `next.majorRelease` = `resolve_next major …`, `next.hotfix` = `resolve_next patch <remote>/<main>` (STAT-07).
+  6. `gh.installed` = `command -v gh`; `gh.authenticated` = `gh auth status` exit code (open question 2 in spec).
+  7. `actions` (HINT): predicates reuse command functions (`finish_branch_version`, branch-type match, `git status --porcelain`, `start_assert_no_open_release`, `sync_target` + `rev-list --count`), each wrapped by `status_try`; reason = captured error message.
+- **Human output** (non-JSON): fixed-width `Label: value` lines, one per field group; `-` for null values.
+
+### PR 2 — `feat/ts-client`
+
+#### Repository layout additions
+
+```
+package.json                 # private, npm workspaces: ["packages/*"], dev tooling only
+package-lock.json
+.gitflow-toolkit             # version_adapter=text  (keeps VERSION as the toolkit's version file)
+.gitignore                   # node_modules/, packages/*/dist/, packages/*/out/, *.vsix, packages/vscode/cli/
+tsconfig.base.json
+eslint.config.mjs
+packages/client/
+  package.json               # "private": true, "gitflowToolkit": {"minCliVersion": "0.4.0"}
+  src/{index,client,locate,bash,exec,version,errors,types}.ts
+  test/{fixtures/fake-gitflow, *.test.ts}
+test/self.bats               # the repo's own status resolves to the text adapter (WS-01)
+```
+
+#### packages/client — `GitflowClient`
+
+- **Purpose**: Locate, version-check and run the CLI; return typed results (CLIENT-01..09).
+- **Interfaces**:
+  - `new GitflowClient(options: ClientOptions)`
+  - `resolve(): Promise<ResolvedCli>` — memoized per options
+  - `status(cwd: string, opts?: { fetch?: boolean } & CallOptions): Promise<StatusResult>`
+  - `start(cwd: string, req: StartRequest, opts?: CallOptions): Promise<StartResult>`
+  - `finish(cwd, opts?)`, `sync(cwd, opts?)`, `tag(cwd, opts?)`: `Promise<FinishResult | SyncResult | TagResult>`
+  - `WORK_BRANCH_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]*$/` (CLIENT-09, UX only)
+- **Modules**:
+  - `locate.ts` — order: `cliPath` → `bundledCliPath` → `PATH` scan for a file named `gitflow` (CLIENT-01). Uses injected `fs`/`env` for tests.
+  - `bash.ts` — POSIX: `bash` from `PATH`. Windows: `bashPath` → `<git dir>\..\bin\bash.exe` derived from `git.exe` on `PATH` (`cmd\git.exe` → `bin\bash.exe`) → `%ProgramFiles%\Git\bin\bash.exe`, `%LocalAppData%\Programs\Git\bin\bash.exe`; rejects anything under `%SystemRoot%\System32` (WSL launcher) (CLIENT-03). Exact Git for Windows layout to verify on a `windows-latest` runner.
+  - `exec.ts` — `execFile(bash, [script, ...args, '--json'], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0' }, timeout, signal, maxBuffer, windowsHide: true })` (CLIENT-02/07/08). Collects stdout/stderr even on non-zero exit.
+  - `version.ts` — `bash script --version`, `X.Y.Z` compare against `minCliVersion` (CLIENT-06). Option `minCliVersion` overridable for development builds (see Risks: develop reports the previous version).
+  - `errors.ts` — `GitflowError` (base) → `CliNotFoundError`, `BashNotFoundError`, `CliVersionError`, `CliProtocolError`, `CliTimeoutError`, `CliAbortedError`, `GitflowCommandError` → `GitflowUsageError`.
+- **Dependencies**: Node ≥ 20 built-ins only (no runtime npm deps).
+- **Reuses**: the JSON contract of PR 1.
+
+### PR 3 — `feat/vscode-extension`
+
+```
+packages/vscode/
+  package.json               # contributes, engines.vscode, gitflowToolkit.minCliVersion
+  esbuild.mjs                # bundle src/extension.ts → dist/extension.js (cjs, external: vscode)
+  src/extension.ts           # activate/deactivate: wiring only
+  src/repositories.ts        # RepositoryRegistry: folders → distinct repoRoot
+  src/statusStore.ts         # cached StatusResult per repo, refresh(), onDidChange
+  src/gitWatcher.ts          # vscode.git events / FileSystemWatcher fallback → debounced refresh
+  src/views/statusTree.ts    # TreeDataProvider for "Status"
+  src/views/actionsTree.ts   # TreeDataProvider for "Actions"
+  src/statusBar.ts
+  src/commands/*.ts          # one handler per command
+  src/ports.ts               # Prompter, Notifier, Opener interfaces (wrap vscode.window/env)
+  src/lock.ts                # per-repository mutex for mutating commands
+  test/unit/*.test.ts        # vitest, no vscode import
+  test/integration/*.test.ts # @vscode/test-electron (mocha inside the extension host)
+```
+
+- **RepositoryRegistry** (EXT-10): for each workspace folder call `status` (cheap, local) to get `repoRoot`; dedupe; re-run on `onDidChangeWorkspaceFolders`. Folders outside a repo are ignored.
+- **StatusStore** (EXT-09): `refresh(repo)` debounced 300 ms, coalesces concurrent calls; `gitflow.statusFetch` adds `fetch: true`.
+- **GitWatcher** (EXT-09): prefer the built-in Git API; if unavailable (disabled, or not exposed in the host — to verify for Cursor), watch `HEAD`, `index`, `refs/**`, `packed-refs`, `FETCH_HEAD` under `gitDir`/`gitCommonDir` with `RelativePattern`.
+- **Commands** (EXT-02..06, 11): each handler = `(deps) => async (target?) => …`; deps are ports + client + store + lock, so unit tests drive them with fakes. Confirmation (EXT-05) through `Prompter.confirm(message)` → `showWarningMessage(message, { modal: true }, 'Push')`.
+- **Actions tree** (EXT-01): items from a static list; `available`/`reason` from `status.actions` (HINT) when present, otherwise always enabled.
+- **Status bar** (EXT-08): `$(git-branch) <branchType> · <version.current>`; repository = owner of the active editor's document, else the single repository, else hidden.
+- **Settings** (EXT-13): `gitflow.cliPath`, `gitflow.bashPath`, `gitflow.statusFetch`, `gitflow.timeoutSeconds` (default 120 for mutating, 30 for status).
+- **Activation**: `onStartupFinished` (status bar must show without opening the view) plus implicit command/view activation.
+- **Engine**: `engines.vscode` kept as low as the APIs used in PR 3 allow (proposed `^1.85.0`, to verify against the Cursor base version) so Cursor can install it; newer APIs (MCP, PR 5) are feature-detected at runtime.
+
+### PR 4 — `feat/extension-packaging`
+
+- `packages/vscode/scripts/copy-cli.mjs` — copies `bin lib adapters VERSION LICENSE` from the repo root into `packages/vscode/cli/` (gitignored), the same list `make install` uses.
+- `src/bundledCli.ts` — resolves `<extensionPath>/cli/bin/gitflow`; on non-Windows `chmod 0755` for `bin/gitflow`, `adapters/node`, `adapters/python`, `adapters/text` if not executable (PKG-02; whether `.vsix` installation keeps the mode is to verify).
+- `.vscodeignore` / `files` allowlist: `dist/**`, `cli/**`, `media/**`, `README.md`, `CHANGELOG.md`, `LICENSE` (PKG-06). Packaging with `vsce package --no-dependencies` because esbuild already bundled everything.
+- `packages/vscode/README.md`, `CHANGELOG.md`, `media/icon.png`.
+- `.github/workflows/publish-vscode.yml` (PKG-03/04, VERS-04):
+  - `on: push: tags: ['vscode-v*']`
+  - job `verify`: tag `vscode-vX.Y.Z` == `packages/vscode/package.json` version; `git merge-base --is-ancestor "$GITHUB_SHA" origin/main`; `VERSION` ≥ `minCliVersion`; `npm ci`; package checks.
+  - job `package`: `npm run package -w packages/vscode` → upload `.vsix` artifact.
+  - job `publish` (GitHub Environment `marketplaces`, holds secrets): `npx @vscode/vsce publish --packagePath <vsix>` with `VSCE_PAT`; `npx ovsx publish <vsix>` with `OVSX_PAT`; `gh release create vscode-vX.Y.Z <vsix>`.
+  - Secrets are documented, not created: `VSCE_PAT` (Azure DevOps PAT with Marketplace *Manage* scope for the publisher), `OVSX_PAT` (Open VSX access token for the namespace).
+
+### PR 5 — `feat/mcp-server`
+
+```
+packages/mcp/
+  package.json               # name (proposed) @codibre/gitflow-toolkit-mcp, bin: gitflow-mcp, gitflowToolkit.minCliVersion
+  src/server.ts              # createServer({ client, roots }) → McpServer with 5 tools
+  src/tools.ts               # tool definitions: schema, annotations, handler
+  src/roots.ts               # repository resolution inside roots (MCP-04)
+  src/bin.ts                 # argv (--root, --cli), StdioServerTransport
+  test/*.test.ts
+```
+
+- **SDK usage** (to verify against the pinned `@modelcontextprotocol/sdk` version): `new McpServer({ name, version })`, `server.registerTool(name, { title, description, inputSchema, outputSchema, annotations }, handler)` with zod schemas, `StdioServerTransport`; tests with the SDK's in-memory linked transport and `Client`. Older SDK versions expose `server.tool(...)` instead; pin a version that has `registerTool` and structured output.
+- **Tools** (MCP-01..05):
+
+| Tool | Input | Annotations |
+| --- | --- | --- |
+| `gitflow_status` | `repository?`, `fetch?` | `readOnlyHint: true`, `openWorldHint: false` (true only if `fetch`) |
+| `gitflow_start` | `type`, `name?`, `major?`, `version?`, `repository?` | `readOnlyHint: false`, `destructiveHint: true`, `idempotentHint: false`, `openWorldHint: true` |
+| `gitflow_finish` | `repository?` | `readOnlyHint: false`, `destructiveHint: true`, `idempotentHint: true`, `openWorldHint: true` |
+| `gitflow_sync` | `repository?` | same as finish |
+| `gitflow_tag` | `repository?` | same as finish |
+
+  `destructiveHint: true` is deliberately conservative: pushes and pull requests are visible to others and not undoable from the tool, so hosts that honour the hint ask the user first. Annotations are hints; the server does not implement its own confirmation.
+- **Result**: `structuredContent` = CLI `result`; `content` = one text line (e.g. "Created release/1.5.0 (1.5.0) and pushed to origin."); CLI failure → `isError: true` with message and exit code (MCP-05).
+- **Packaging**: esbuild bundles `src/bin.ts` + the private client into `dist/bin.js` (shebang `#!/usr/bin/env node`); runtime deps `@modelcontextprotocol/sdk` and `zod` stay as `dependencies`. The npm package does **not** contain the CLI (AD-003 kept for the CLI); it resolves `--cli` → `GITFLOW_CLI` → `PATH` (MCP-06).
+- **Publishing**: `.github/workflows/publish-mcp.yml` on `mcp-v*` tags, same verify steps as the extension, `npm publish --access public --provenance` with `NPM_TOKEN` (or npm trusted publishing via OIDC — to verify availability for the org).
+- **VS Code registration** (MCP-07): `packages/vscode/src/mcp.ts`, called from `activate` when `typeof vscode.lm?.registerMcpServerDefinitionProvider === 'function'`:
+  - `contributes.mcpServerDefinitionProviders: [{ "id": "gitflow-toolkit.mcp", "label": "Gitflow" }]`
+  - provider returns one `new vscode.McpStdioServerDefinition(label, command, args, env, version)` with `command = process.execPath`, `env.ELECTRON_RUN_AS_NODE = "1"`, `args = [<extensionPath>/dist/mcp.js, '--cli', <bundled cli>, '--root', <repo>...]`; fires its change event when repositories change.
+  - Running the bundled server with the editor's own executable avoids requiring Node on the user's machine; `ELECTRON_RUN_AS_NODE` with `process.execPath` in VS Code and Cursor is to verify. Fallback: `node` from `PATH`.
+  - `@types/vscode` must stay at the `engines.vscode` minimum (vsce rejects a higher one — to verify), so the MCP API types come from a local `src/types/vscode-mcp.d.ts` shim used only behind the runtime check.
+- **Docs**: `packages/mcp/README.md` with:
+  - Cursor: `.cursor/mcp.json` → `{ "mcpServers": { "gitflow": { "command": "npx", "args": ["-y", "@codibre/gitflow-toolkit-mcp"] } } }`
+  - Claude Code: `claude mcp add gitflow -- npx -y @codibre/gitflow-toolkit-mcp`, or a project `.mcp.json` with the same `mcpServers` shape
+  - VS Code: automatic through the extension, or `.vscode/mcp.json` (`servers` key — to verify)
+
+---
+
+## Data Models
+
+### JSON envelope (schema version 1)
+
+```typescript
+interface GitflowEnvelope<R> {
+  schemaVersion: 1
+  command: 'status' | 'start' | 'finish' | 'sync' | 'tag'
+  ok: boolean
+  exitCode: 0 | 1 | 2
+  result: R | Partial<R> | null   // partial on failure (JSON-04)
+  warnings: string[]
+  error: { message: string } | null
+}
+```
+
+Compatibility rule: within `schemaVersion: 1` fields may be **added**, never removed or retyped. Clients ignore unknown fields. A breaking change bumps `schemaVersion`; clients reject unknown versions with `CliProtocolError`.
+
+### Results
+
+```typescript
+type BranchType = 'feat' | 'bugfix' | 'chore' | 'docs' | 'release' | 'hotfix' | 'main' | 'develop' | 'other' | 'detached'
+
+interface ActionHint { available: boolean; reason: string | null }
+
+interface StatusResult {
+  cliVersion: string
+  repoRoot: string
+  gitDir: string
+  gitCommonDir: string
+  branch: string | null
+  branchType: BranchType
+  operation: 'rebase' | 'merge' | 'cherry-pick' | 'revert' | 'bisect' | null
+  clean: boolean
+  config: { mainBranch: string; developBranch: string; remote: string; tagPrefix: string }
+  version: { current: string; file: string; adapter: 'node' | 'python' | 'text' } | null
+  openRelease: string | null
+  openHotfixes: string[]
+  next: { release: string | null; majorRelease: string | null; hotfix: string | null }
+  remote: { name: string; url: string | null; webUrl: string | null } | null
+  gh: { installed: boolean; authenticated: boolean }
+  actions?: Record<'startWork' | 'startRelease' | 'startHotfix' | 'finish' | 'sync' | 'tag', ActionHint>
+}
+
+interface PullRequestRef { url: string; state: 'created' | 'existing' }
+
+interface StartResult  { branch: string; type: Exclude<BranchType, 'main' | 'develop' | 'other' | 'detached'>; base: string; pushed: boolean; version?: string; commit?: string }
+interface FinishResult { base: string; head: string; pushed: boolean; pullRequest: PullRequestRef | null; compareUrl: string | null; mergeMethod: 'merge' | 'rebase' }
+interface SyncResult   { base: string; head: string; upToDate: boolean; pullRequest: PullRequestRef | null; compareUrl: string | null; mergeMethod: 'merge' }
+interface TagResult    { tag: string; version: string; commit: string; created: boolean; pushed: boolean }
+
+type StartRequest =
+  | { type: 'feat' | 'bugfix' | 'chore' | 'docs'; name: string }
+  | { type: 'release'; bump?: 'minor' | 'major'; version?: string }
+  | { type: 'hotfix' }
+```
+
+Example (`gitflow finish --json` without `gh`):
+
+```json
+{"schemaVersion":1,"command":"finish","ok":true,"exitCode":0,"result":{"base":"main","head":"release/1.5.0","pushed":true,"mergeMethod":"merge","pullRequest":null,"compareUrl":"https://github.com/o/r/compare/main...release/1.5.0?expand=1"},"warnings":["gh is not authenticated; run 'gh auth login' to open pull requests automatically"],"error":null}
+```
+
+### Package metadata
+
+```jsonc
+// packages/<pkg>/package.json (excerpt)
+{
+  "version": "0.1.0",                       // independent of VERSION
+  "gitflowToolkit": { "minCliVersion": "0.4.0" }
+}
+```
+
+---
+
+## Versioning and Release (decision to record as AD-015)
+
+| Artifact | Version source | Tag | Bumped by | Published by |
+| --- | --- | --- | --- | --- |
+| CLI | `VERSION` | `vX.Y.Z` | `gitflow start release\|hotfix` (text adapter, forced by `.gitflow-toolkit`) | `release.yml` → `gitflow tag` + `gitflow sync` (unchanged) |
+| Extension | `packages/vscode/package.json` | `vscode-vX.Y.Z` | its own `chore/…` or `feat/…` PR into `develop` | maintainer pushes the tag on `main` → `publish-vscode.yml` |
+| MCP server | `packages/mcp/package.json` | `mcp-vX.Y.Z` | same | maintainer pushes the tag on `main` → `publish-mcp.yml` |
+| Client | `packages/client/package.json` | none (private, bundled) | with the consumer that needs the change | not published |
+
+- **Flow interaction**: package changes reach `main` only through a CLI `release/*` (or `hotfix/*`) branch, like everything else, so the publish workflows require the tagged commit to be on `main`. Release branches bump only `VERSION`; a release that carries only package changes still bumps the CLI minor (accepted: the CLI tag marks the repository state). A package-only urgent fix goes through `gitflow start hotfix` (CLI patch bump with no CLI change) — spec open question 4.
+- **Tags do not collide**: the CLI tag resolver requires `<tag_prefix>X.Y.Z` to be valid semver after stripping the prefix, so `vscode-v1.0.0` (prefix `v` → `scode-v1.0.0`) and `mcp-v1.0.0` are ignored; `install.sh` filters tags with an exact `v[0-9]+.[0-9]+.[0-9]+` pattern. Both get a regression test (WS-05).
+- **Why the package tags are pushed by a maintainer**: tags created by `release.yml` with `GITHUB_TOKEN` do not start other workflows (documented GitHub Actions behavior), and a human gate before a marketplace publish is desirable. Alternative kept open: a `workflow_dispatch` input on the publish workflows.
+- **Minimum CLI**: each package declares `gitflowToolkit.minCliVersion`; the client enforces it at runtime; the extension bundles the CLI of its tagged commit and the publish job fails if that `VERSION` is lower (VERS-04). The first packages require `0.4.0` (the release that ships PR 1).
+- **CI**: `ci.yml` gains a `packages` job (ubuntu required once stable; `windows-latest` for client tests, informative — AD-011 precedent); `release.yml` keeps its `paths: [VERSION]` trigger, so package version bumps never tag the CLI.
+
+---
+
+## Error Handling Strategy
+
+| Error Scenario | Handling | User Impact |
+| --- | --- | --- |
+| CLI precondition fails in JSON mode | `die` records the message, EXIT trap emits `ok: false`, exit code preserved | Extension shows the CLI message + "Show Output"; MCP returns `isError` |
+| `die` inside a `$(...)` subshell | Message written to `$GF_JSON_DIR/error`; top-level EXIT trap reads it | Same message as human mode |
+| Non-JSON / empty stdout | `CliProtocolError` with stdout/stderr excerpt | "Gitflow CLI returned an unexpected response" + Show Output |
+| CLI not found / bash missing (Windows) | `CliNotFoundError` / `BashNotFoundError`, reported once per session | Notification with install link and the setting to change |
+| CLI older than `minCliVersion` | `CliVersionError` | Notification "requires gitflow ≥ X, found Y" with update instructions |
+| git waits for credentials | `GIT_TERMINAL_PROMPT=0` makes git fail fast; timeout as a backstop | Error message from git in the output channel |
+| Push succeeded, PR creation failed | CLI semantics unchanged (exit 1); partial `result.pushed: true` | Notification says the branch was pushed but the PR was not opened |
+| Concurrent mutating command in the same window | Per-repository lock rejects the second one | "A gitflow command is already running for <repo>" |
+| MCP `repository` outside roots | Tool error result, CLI not spawned | Assistant sees the allowed roots |
+| MCP provider API absent (older VS Code, maybe Cursor) | Registration skipped, logged once | Docs show manual registration |
+
+---
+
+## Tech Decisions
+
+| Decision | Choice | Rationale |
+| --- | --- | --- |
+| JSON stdout isolation | `exec 3>&1 1>&2` at JSON start; document printed on fd 3 | Guarantees nothing else reaches stdout (git, gh, `info`) without touching every call site |
+| JSON collector | Temp files under `GF_JSON_DIR`, emitted by the EXIT trap | Survives subshells; one emission point for success and failure |
+| `status` network use | Local refs by default, `--fetch` opt-in | Status is polled by the IDE on every git change; fetching would be slow and could prompt for credentials |
+| Package manager | **npm workspaces** | npm ships with Node (already in CI via `setup-node`), so contributors need no extra tool; `vsce`/`ovsx` target npm, and `vsce`'s dependency listing has had pnpm issues (avoided anyway via `--no-dependencies`, but one less moving part); the workspace has three packages, so pnpm's speed/disk gains are marginal. The Bamaq workspace convention (pnpm) does not apply to this public codibre repository. |
+| Toolkit version detection | `.gitflow-toolkit` → `version_adapter=text` | `adapter_scan_root` dies when `package.json` and `VERSION` both exist; explicit config is the documented fix (ADAPT-04). Root `package.json` has no `version` field and `"private": true` |
+| Invoking the CLI | Always `bash <script>` via `execFile` | No shell interpolation; independent of the executable bit and of `#!/usr/bin/env bash` resolution; same code path on Windows (Git Bash) |
+| Extension tests | vitest for logic behind ports + a small `@vscode/test-electron` smoke suite under `xvfb-run` | Ports keep most tests fast and editor-free; the smoke suite catches manifest/contribution errors mocks cannot |
+| Bundler | esbuild (extension → CJS, `vscode` external; MCP bin → ESM/CJS single file) | Standard for VS Code extensions; enables `vsce --no-dependencies` |
+| Client distribution | Private workspace package, bundled into consumers | No third-party consumers yet; avoids a third publish pipeline |
+| MCP package contents | Server only; CLI resolved externally (VS Code registration passes the bundled one) | Keeps AD-003 (CLI distributed through git) for the CLI itself |
+| Annotations | Conservative `destructiveHint: true` for every pushing tool | Hosts confirm before effects visible to others |
+
+---
+
+## Risks
+
+| Risk | Impact | Mitigation | Status |
+| --- | --- | --- | --- |
+| Windows bash resolution (Git for Windows layout, WSL `bash.exe` shadowing, path translation of `C:\…` script paths, CRLF checkouts of `bin/`/`lib/`) | Extension unusable on Windows | `bashPath` setting; explicit WSL exclusion; `.gitattributes` `eol=lf` for shell files in the bundled copy; `windows-latest` client tests against the real CLI | To verify |
+| Executable bit lost when the `.vsix` is installed | Adapters fail (`adapters/<name>` is executed directly by `adapter_run`) | `chmod` on activation; packaging test | To verify |
+| Cursor support for `vscode.lm.registerMcpServerDefinitionProvider` | No automatic MCP registration in Cursor | Runtime feature detection; documented `.cursor/mcp.json` | To verify |
+| `ELECTRON_RUN_AS_NODE` + `process.execPath` to run the bundled MCP server | Server fails to start | Fallback to `node` on `PATH`; integration test in the VS Code host | To verify |
+| Minimum VS Code engine vs Cursor's VS Code base | Extension not installable in Cursor | Keep `engines.vscode` low; feature-detect newer APIs | To verify |
+| Marketplace publisher / Open VSX namespace / npm scope ownership | Cannot publish under the intended IDs | Confirm owners before PR 4; secrets stored in a protected GitHub Environment | Open (organizational) |
+| `develop` reports the previous CLI version (e.g. 0.3.0) while already containing PR 1 | Client version check fails in development and CI | `minCliVersion` override option in tests/dev; packages only published from `main` after 0.4.0 | Mitigated by design |
+| Exact `@modelcontextprotocol/sdk` API (`registerTool`, structured output, in-memory transport) | Rework in PR 5 | Pin version; verify with Context7/docs at PR start | To verify |
+| `vsce` rejecting `@types/vscode` newer than `engines.vscode` | Packaging fails | Local type shim for newer APIs | To verify |
+| JSON escaping of raw bytes ≥ 0x80 that are not valid UTF-8 (e.g. Latin-1 branch names are impossible, but commit messages or remote URLs could be) | Client JSON parse error | Fields come from refs/URLs (ASCII in practice); test with UTF-8; document | Accepted |
+| Bash 3.2 subtleties (EXIT trap in subshells, `set -u` with empty arrays, `exec` fd juggling) | macOS-only JSON failures | bats on macOS `/bin/bash` (informative per AD-011; confirm green before release) | Mitigated by tests |
+
+---
+
+## Decisions to record in STATE.md (proposed)
+
+- **AD-013**: CLI JSON contract (`--json`, envelope, `schemaVersion` additive rule, stdout isolation).
+- **AD-014**: npm workspaces under `packages/`; `.gitflow-toolkit` pins the toolkit's own adapter to `text`.
+- **AD-015**: Independent package versioning and prefixed tags (table above).
+- **AD-016**: The extension bundles the CLI of its own commit; PATH is the fallback.
+- **AD-017**: The MCP server is published to npm without the CLI (AD-003 still holds for the CLI).
