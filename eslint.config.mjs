@@ -10,12 +10,20 @@ export default tseslint.config(
       'packages/*/dist/**',
       'packages/*/out/**',
       'packages/*/coverage/**',
+      'packages/*/.vscode-test/**',
       'adapters/**',
       'test/**',
     ],
   },
   js.configs.recommended,
   ...tseslint.configs.strict,
+  {
+    // Build scripts run on Node.js.
+    files: ['packages/*/*.mjs'],
+    languageOptions: {
+      globals: { process: 'readonly', console: 'readonly' },
+    },
+  },
   {
     files: ['**/*.ts'],
     rules: {
