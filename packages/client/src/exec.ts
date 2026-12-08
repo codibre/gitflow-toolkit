@@ -9,7 +9,7 @@ import {
   GitflowUsageError,
 } from './errors.js';
 import { type CommandName, type GitflowEnvelope, SUPPORTED_SCHEMA_VERSIONS } from './types.js';
-import { taskkillPath } from './windows.js';
+import { quoteMsysArgument, quoteWindowsProgram, taskkillPath } from './windows.js';
 
 const MAX_BUFFER = 16 * 1024 * 1024;
 
@@ -56,10 +56,26 @@ export interface CliInvocation {
   args: string[];
   /** POSIX: the CLI gets its own process group, so a timeout or abort also stops git and gh. */
   detached: boolean;
+  /** Windows: the command line is built here, with the quoting bash's runtime reads. */
+  windowsVerbatimArguments: boolean;
+  /** Windows: the program name at the start of the command line. */
+  argv0?: string;
 }
 
 export function cliInvocation(bash: string, cli: string, args: readonly string[], platform: NodeJS.Platform): CliInvocation {
-  return { file: bash, args: [toBashScriptPath(cli, platform), ...args], detached: platform !== 'win32' };
+  const argv = [toBashScriptPath(cli, platform), ...args];
+  if (platform !== 'win32') {
+    return { file: bash, args: argv, detached: true, windowsVerbatimArguments: false };
+  }
+  // Node.js quotes for the MSVCRT rules, which Git for Windows bash (MSYS2
+  // runtime) reads differently, e.g. 'x' arrives as x.
+  return {
+    file: bash,
+    args: argv.map(quoteMsysArgument),
+    detached: false,
+    windowsVerbatimArguments: true,
+    argv0: quoteWindowsProgram(bash),
+  };
 }
 
 /**
@@ -77,10 +93,17 @@ export function runCli(
   if (options.signal?.aborted) {
     return Promise.reject(new CliAbortedError());
   }
-  const { file, args: argv, ...spawnOptions } = cliInvocation(bash, cli, args, runtime.platform);
+  let invocation: CliInvocation;
+  try {
+    invocation = cliInvocation(bash, cli, args, runtime.platform);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+  const { file, args: argv, ...spawnOptions } = invocation;
 
-  // execFile hands its options to spawn (detached included).
-  const execOptions: ExecFileOptionsWithStringEncoding & { detached: boolean } = {
+  // execFile hands its options to spawn (detached, argv0 and
+  // windowsVerbatimArguments included).
+  const execOptions: ExecFileOptionsWithStringEncoding & { detached: boolean; argv0?: string } = {
     cwd: options.cwd,
     env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
     encoding: 'utf8',

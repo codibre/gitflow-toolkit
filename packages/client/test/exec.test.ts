@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
@@ -38,8 +38,30 @@ describe('runCommand', () => {
     const dir = tempDir();
     const cwd = path.join(dir, 'repo with spaces é');
     mkdirSync(cwd);
+    // Read by the MSYS2 runtime for an unquoted @args, and matched by *.
+    writeFileSync(path.join(cwd, 'args'), 'injected\n');
     const log = path.join(dir, 'log');
-    const args = ['feat', 'a b', 'x;touch pwned', '$(touch pwned)', '`id`', "'quoted'"];
+    // Windows: what Git for Windows bash (MSYS2 runtime) would quote, glob,
+    // expand or read from a file if the command line were built for MSVCRT.
+    const args = [
+      'feat',
+      'a b',
+      'x;touch pwned',
+      '$(touch pwned)',
+      '`id`',
+      "'quoted'",
+      "it's",
+      'say "hi"',
+      'C:\\dir\\',
+      'a\\"b',
+      '',
+      '*',
+      '{a,b}',
+      '~',
+      '@args',
+      '%PATH%',
+      'ação nova',
+    ];
 
     await runCommand(
       options(

@@ -1,6 +1,6 @@
 import type { ChildProcess, ExecFileException, ExecFileOptionsWithStringEncoding } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
-import { CliAbortedError, CliTimeoutError } from '../src/errors.js';
+import { CliAbortedError, CliTimeoutError, GitflowError } from '../src/errors.js';
 import { cliInvocation, type ProcessRuntime, runCli } from '../src/exec.js';
 
 // runCli with a fake runtime: the Windows code paths, checked on every OS.
@@ -44,11 +44,48 @@ describe('cliInvocation', () => {
       file: '/bin/bash',
       args: ['/opt/gitflow', 'start', "'x'"],
       detached: true,
+      windowsVerbatimArguments: false,
+    });
+  });
+
+  it('Windows: builds the command line for the MSYS2 runtime of Git for Windows bash', () => {
+    expect(cliInvocation(WINDOWS_BASH, WINDOWS_CLI, ['start', 'feat', "'x'", 'a b'], 'win32')).toEqual({
+      file: WINDOWS_BASH,
+      args: ['"C:/Users/me/gitflow toolkit/bin/gitflow"', 'start', 'feat', `"'x'"`, '"a b"'],
+      detached: false,
+      windowsVerbatimArguments: true,
+      argv0: `"${WINDOWS_BASH}"`,
     });
   });
 });
 
 describe('runCli with a fake runtime', () => {
+  it('Windows: passes the verbatim command line and argv0 to execFile', async () => {
+    const { runtime, runs } = fakeRuntime('win32');
+
+    const pending = runCli(WINDOWS_BASH, WINDOWS_CLI, ['--version'], { cwd: 'C:\\repo' }, runtime);
+    runs[0]?.callback(null, '0.4.0\n', '');
+
+    await expect(pending).resolves.toEqual({ stdout: '0.4.0\n', stderr: '', exitCode: 0, signal: null });
+    expect(runs[0]?.file).toBe(WINDOWS_BASH);
+    expect(runs[0]?.args).toEqual(['"C:/Users/me/gitflow toolkit/bin/gitflow"', '--version']);
+    expect(runs[0]?.options).toMatchObject({
+      cwd: 'C:\\repo',
+      windowsVerbatimArguments: true,
+      argv0: `"${WINDOWS_BASH}"`,
+      detached: false,
+      windowsHide: true,
+    });
+    expect(runs[0]?.options.env?.GIT_TERMINAL_PROMPT).toBe('0');
+  });
+
+  it('Windows: rejects an argument the runtime cannot receive without spawning', async () => {
+    const { runtime, runs } = fakeRuntime('win32');
+
+    await expect(runCli(WINDOWS_BASH, WINDOWS_CLI, ['x y'.repeat(5000)], {}, runtime)).rejects.toBeInstanceOf(GitflowError);
+    expect(runs).toHaveLength(0);
+  });
+
   it('Windows: kills the process tree with taskkill on timeout and rejects once the CLI exits', async () => {
     vi.useFakeTimers();
     try {
