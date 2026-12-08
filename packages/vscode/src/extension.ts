@@ -1,6 +1,7 @@
 import { GitflowClient, GitflowCommandError } from '@codibre/gitflow-toolkit-client';
 import * as vscode from 'vscode';
 import { targetRoot } from './actions';
+import { cliSource, prepareBundledCli } from './bundledCli';
 import type { CommandContext } from './commands/context';
 import { finish, sync, tag } from './commands/finish';
 import { openPullRequest, showActions } from './commands/navigation';
@@ -16,7 +17,7 @@ import { statusBarModel } from './statusBar';
 import { StatusStore } from './statusStore';
 import { actionsTree } from './views/actionsTree';
 import type { TreeNode } from './views/node';
-import { statusTree } from './views/statusTree';
+import { type CliInfo, statusTree } from './views/statusTree';
 import { NodeTreeProvider } from './views/treeProvider';
 import { vscodeNotifier, vscodeOpener, vscodeProgress, vscodePrompter } from './vscodePorts';
 
@@ -54,7 +55,9 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
   // The client is recreated when the settings change; everything else
   // reaches it through `gitflow`.
   const minCliVersion = readMinCliVersion(context.extension.packageJSON);
+  const bundledCliPath = prepareBundledCli(context.extensionPath, { log: (line) => output.appendLine(line) });
   let settings: Settings = currentSettings();
+  let cli: CliInfo | undefined;
   let client = createClient();
   const gitflow: GitflowApi = {
     status: (cwd, options) => client.status(cwd, options),
@@ -94,7 +97,7 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
 
   // Views and status bar.
   const stateOf = (root: string) => store.get(root);
-  const statusView = new NodeTreeProvider(() => statusTree(registry.list(), stateOf));
+  const statusView = new NodeTreeProvider(() => statusTree(registry.list(), stateOf, cli));
   const actionsView = new NodeTreeProvider(() => actionsTree(registry.list(), stateOf));
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   statusBar.name = 'Gitflow';
@@ -222,7 +225,7 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
       } while (current !== scanning);
     },
     repositories: () => registry.list(),
-    statusTree: () => statusTree(registry.list(), stateOf),
+    statusTree: () => statusTree(registry.list(), stateOf, cli),
     actionsTree: () => actionsTree(registry.list(), stateOf),
     overridePorts: (ports) => {
       prompterOverride = ports.prompter;
@@ -236,13 +239,27 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
   }
 
   function createClient(): GitflowClient {
-    return new GitflowClient(
-      clientOptions(settings, {
-        minCliVersion,
-        env: process.env,
-        onCommand: (event) => formatCommandEvent(event).forEach((line) => output.appendLine(line)),
-      }),
+    const options = clientOptions(settings, {
+      minCliVersion,
+      bundledCliPath,
+      env: process.env,
+      onCommand: (event) => formatCommandEvent(event).forEach((line) => output.appendLine(line)),
+    });
+    const created = new GitflowClient(options);
+    cli = undefined;
+    // Which CLI runs, for the Status view; resolution errors are reported
+    // by the commands that need the CLI.
+    created.resolve().then(
+      (resolved) => {
+        if (client === created) {
+          cli = { source: cliSource(resolved.cli, options), path: resolved.cli };
+          output.appendLine(`Using gitflow ${resolved.version} (${cli.source}): ${resolved.cli}`);
+          statusView.refresh();
+        }
+      },
+      () => undefined,
     );
+    return created;
   }
 }
 

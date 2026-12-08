@@ -1,19 +1,27 @@
 import type { StatusResult } from '@codibre/gitflow-toolkit-client';
+import type { CliSource } from '../bundledCli';
 import type { Repository } from '../repositories';
 import type { RepositoryState } from '../statusStore';
 import { REPOSITORY_CONTEXT, type TreeNode } from './node';
 
 const NONE = '-';
 
+/** The CLI the client resolved, when known. */
+export interface CliInfo {
+  source: CliSource;
+  path: string;
+}
+
 /** The "Status" view: one root per repository with its `status` fields. */
 export function statusTree(
   repositories: readonly Repository[],
   stateOf: (root: string) => RepositoryState | undefined,
+  cli?: CliInfo,
 ): TreeNode[] {
   return repositories.map((repository) => {
     const state = stateOf(repository.root);
     const id = `status:${repository.root}`;
-    const children = statusChildren(id, repository.root, state);
+    const children = statusChildren(id, repository.root, state, cli);
     return {
       id,
       label: repository.name,
@@ -27,7 +35,7 @@ export function statusTree(
   });
 }
 
-function statusChildren(parent: string, repoRoot: string, state: RepositoryState | undefined): TreeNode[] {
+function statusChildren(parent: string, repoRoot: string, state: RepositoryState | undefined, cli: CliInfo | undefined): TreeNode[] {
   const nodes: Omit<TreeNode, 'id' | 'repoRoot'>[] = [];
   if (state?.error) {
     nodes.push({ label: 'Status failed', description: state.error.message, tooltip: state.error.message, icon: 'error' });
@@ -38,12 +46,12 @@ function statusChildren(parent: string, repoRoot: string, state: RepositoryState
       nodes.push({ label: 'Loading…', icon: 'loading~spin' });
     }
   } else {
-    nodes.push(...statusFields(status));
+    nodes.push(...statusFields(status, cli));
   }
   return nodes.map((node, index) => ({ ...node, id: `${parent}/${index}`, repoRoot }));
 }
 
-function statusFields(status: StatusResult): Omit<TreeNode, 'id' | 'repoRoot'>[] {
+function statusFields(status: StatusResult, cli: CliInfo | undefined): Omit<TreeNode, 'id' | 'repoRoot'>[] {
   const nodes: Omit<TreeNode, 'id' | 'repoRoot'>[] = [
     { label: 'Branch', description: branchLabel(status), icon: status.branch === null ? 'debug-disconnect' : 'git-branch' },
   ];
@@ -78,7 +86,9 @@ function statusFields(status: StatusResult): Omit<TreeNode, 'id' | 'repoRoot'>[]
           icon: 'cloud',
         },
     { label: 'GitHub CLI', description: ghLabel(status.gh), icon: 'github' },
-    { label: 'gitflow CLI', description: status.cliVersion, icon: 'terminal' },
+    cli === undefined
+      ? { label: 'gitflow CLI', description: status.cliVersion, icon: 'terminal' }
+      : { label: 'gitflow CLI', description: `${status.cliVersion} (${cli.source})`, tooltip: cli.path, icon: 'terminal' },
   );
   return nodes;
 }

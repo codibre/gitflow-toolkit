@@ -30,6 +30,8 @@ export function statusTimeoutMs(settings: Settings): number {
 
 export interface ClientContext {
   minCliVersion: string | undefined;
+  /** The CLI shipped in the extension package; used when `cliPath` is not set. */
+  bundledCliPath: string | undefined;
   env: NodeJS.ProcessEnv;
   onCommand: (event: CommandEvent) => void;
 }
@@ -37,6 +39,7 @@ export interface ClientContext {
 export function clientOptions(settings: Settings, context: ClientContext): GitflowClientOptions {
   return {
     cliPath: settings.cliPath,
+    bundledCliPath: context.bundledCliPath,
     bashPath: settings.bashPath,
     minCliVersion: context.minCliVersion,
     timeoutMs: settings.timeoutSeconds * 1000,
