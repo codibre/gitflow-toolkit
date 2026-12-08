@@ -2,7 +2,10 @@ name: ci
 
 on:
   pull_request:
-    branches: [develop, main, "release/**", "hotfix/**"]
+    # Work branches are included so stacked pull requests (based on another
+    # feat/bugfix/chore/docs branch) also run the required checks.
+    branches:
+      [develop, main, "release/**", "hotfix/**", "feat/**", "bugfix/**", "chore/**", "docs/**"]
   push:
     branches: [develop, main]
 
