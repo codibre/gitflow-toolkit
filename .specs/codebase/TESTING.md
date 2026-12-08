@@ -19,7 +19,8 @@ Derived from the approved cli-core design (testing strategy section).
 | e2e | Full release cycle through `bin/gitflow` | Same scenario builder, multiple commands in sequence |
 | unit (packages) | TypeScript modules of `packages/*` | vitest; the CLI is replaced by a fake script (`packages/client/test/fixtures/fake-gitflow`) that records argv, cwd and environment and prints canned JSON, exit codes, signals and delays; file system and platform are injected (`Host`) to simulate Windows |
 | integration (packages) | `packages/client` against the real `bin/gitflow` | vitest smoke test in a temporary bare remote + clone, with an isolated git config and an unauthenticated `gh` |
-| ext-integration | VS Code extension in the editor host | `@vscode/test-electron` smoke suite (added with the extension) |
+| unit (extension) | `packages/vscode/src` logic: registry, store, lock, view models, status bar, git watcher, command handlers, messages, settings | vitest under `packages/vscode/test/unit`; no `vscode` import: handlers take ports (prompts, notifications, progress, opener) and a fake `GitflowApi` |
+| ext-integration | VS Code extension in the editor host | `@vscode/test-electron` downloads VS Code into `packages/vscode/.vscode-test/` and opens a two-folder workspace with `gitflow.cliPath` set to `packages/vscode/test/fixtures/fake-gitflow`; `test/integration/extension.test.ts` runs inside the host through a small runner (no mocha) and replaces prompts through the object `activate` returns. Linux needs a display: `xvfb-run -a` (CI: VS Code stable and `VSCODE_TEST_VERSION=1.85.0`) |
 
 ## Test Coverage Matrix
 
@@ -33,6 +34,8 @@ Derived from the approved cli-core design (testing strategy section).
 | Full cycle | e2e |
 | `packages/*/src` | unit (packages) |
 | `packages/client` process execution | unit (packages) + integration (packages) |
+| `packages/vscode/src` (except `extension.ts`, `vscodePorts.ts`, `views/treeProvider.ts`) | unit (extension) |
+| `packages/vscode/src/extension.ts`, `vscodePorts.ts`, `views/treeProvider.ts` (vscode adapters) | ext-integration |
 | VS Code extension contributions | ext-integration |
 | Docs, CI config | none (CI run is the check) |
 
@@ -44,6 +47,7 @@ Derived from the approved cli-core design (testing strategy section).
 | integration | Yes | Each test owns its temp repos; no network, no global git config writes (`GIT_CONFIG_GLOBAL` points to a temp file) |
 | e2e | Yes | Same isolation |
 | unit / integration (packages) | Yes | Each test owns its temp directories; no network; no global git config writes |
+| ext-integration | No (one editor instance) | Runs serially in one VS Code instance on its own temp workspace and `--user-data-dir`; needs the network once to download VS Code |
 
 ## Gate Check Commands
 
@@ -54,5 +58,5 @@ Derived from the approved cli-core design (testing strategy section).
 | bash 3.2 (macOS) | `GITFLOW_TEST_BASH=/bin/bash make check` |
 | pkg-quick | `npm test -w packages/<pkg>` |
 | pkg-full | `npm ci && npm run build && npm run check` (= lint + type-check + tests of every workspace) |
-| ext-integration | `xvfb-run -a npm run test:integration -w packages/vscode` (Linux; plain on macOS/Windows) |
+| ext-integration | `npm run build && xvfb-run -a npm run test:integration -w packages/vscode` (Linux; plain on macOS/Windows; `VSCODE_TEST_VERSION=1.85.0` for the engine minimum) |
 | bash 3.2 (Linux, Docker) | copy the checkout into the `bash:3.2` image (`apk add git bats python3 nodejs`) and run `GITFLOW_TEST_BASH=/usr/local/bin/bash bats test/` |

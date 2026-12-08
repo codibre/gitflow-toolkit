@@ -321,7 +321,8 @@ Notes:
 - Write tests first (TDD: red, green, refactor).
 - Use [Conventional Commits](https://www.conventionalcommits.org/).
 - Start from `develop` (`gitflow start feat <name>`) and open the pull request into `develop`; it is merged with rebase.
-- The TypeScript packages under `packages/` (npm workspaces; `packages/client` runs the CLI for the editor integrations) need Node.js 22.12 or later: run `npm ci && npm run build && npm run check` (lint, type-check and [vitest](https://vitest.dev) tests). The CLI itself never needs Node.js.
+- The TypeScript packages under `packages/` (npm workspaces; `packages/client` runs the CLI for the editor integrations, `packages/vscode` is the VS Code / Cursor extension) need Node.js 22.12 or later: run `npm ci && npm run build && npm run check` (lint, type-check and [vitest](https://vitest.dev) tests). The CLI itself never needs Node.js.
+- The extension's editor-host tests download VS Code and need a display: `xvfb-run -a npm run test:integration -w packages/vscode` on Linux. To try the extension from source, build and press F5 ("Run Extension") with `gitflow` on `PATH` or `gitflow.cliPath` set to this checkout's `bin/gitflow`.
 
 ## Releases
 

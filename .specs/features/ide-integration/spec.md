@@ -151,6 +151,16 @@ The toolkit is only usable from a terminal. Developers who live in VS Code or Cu
 12. WHEN the CLI cannot be found, bash is missing (Windows) or the CLI is older than the minimum THEN the system SHALL show one actionable error (install link or setting to change) instead of failing per command.
 13. The extension SHALL provide settings `gitflow.cliPath` (override), `gitflow.bashPath` (Windows override), `gitflow.statusFetch` (default `false`) and `gitflow.timeoutSeconds`.
 
+**Implementation notes (D3)**:
+
+- `gitflow.openPullRequest` opens the last pull request or compare URL returned by `finish` or `sync` for that repository in the current session; when there is none it says so (status carries no pull request, and the extension never computes one).
+- The status bar item runs an extra command, `gitflow.showActions` ("Gitflow: Show Actions"), which opens the actions QuickPick (EXT-08).
+- `gitflow.timeoutSeconds` (default 120, minimum 5) applies to every command; status refreshes use at most 30 seconds.
+- `start feat|bugfix|chore|docs` does not push, so only `start release`, `start hotfix`, `finish`, `sync` and `tag` ask for confirmation (EXT-05).
+- The extension runs the CLI with `GIT_OPTIONAL_LOCKS=0`, so a status refresh never rewrites the index it watches; it opens only `http(s)` URLs; it does not run in untrusted (Restricted Mode) or virtual workspaces.
+- The client gained an `onCommand` observer (argv, cwd, duration, exit code, signal, stderr, warnings, error; never the environment) that the output channel uses (EXT-07).
+- Without the built-in Git extension (`vscode.git`), the watcher falls back to file watchers on `gitDir`/`gitCommonDir` (EXT-09); saving a file also schedules a refresh.
+
 **Independent Test**: With a fake CLI configured through `gitflow.cliPath`, run the extension in the VS Code test host, execute `gitflow.start.work` with stubbed QuickPick/InputBox answers and assert the fake CLI received `start feat my-branch --json` in the right working directory.
 
 ---
@@ -234,7 +244,7 @@ The toolkit is only usable from a terminal. Developers who live in VS Code or Cu
 | HINT-01..02 | P2: Action availability hints | `feat/cli-json-output` | Verified | `test/status.bats` |
 | CLIENT-01..09 | P1: TypeScript client | `feat/ts-client` | Verified | `packages/client/test/{errors,locate,bash,exec,version,client,smoke}.test.ts` (Windows bash resolution simulated; the `windows-latest` CI run is informative) |
 | WS-01..05 | P1: Workspace layout and release isolation | `feat/ts-client` | Verified | `test/self.bats`, `install.bats` (package tags, `make install` tree), `resolve.bats` (package tags), CI `packages` job (WS-03: `npm ci` leaves the tree clean through `.gitignore`) |
-| EXT-01..13 | P1: VS Code / Cursor extension | `feat/vscode-extension` | Pending | `packages/vscode/test/unit/*.test.ts`, `packages/vscode/test/integration/*.test.ts` |
+| EXT-01..13 | P1: VS Code / Cursor extension | `feat/vscode-extension` | Verified | `packages/vscode/test/unit/{paths,lock,statusStore,repositories,views,validation,messages,setupErrors,start,finish,output,statusBar,gitWatcher,settings}.test.ts`, `packages/vscode/test/integration/extension.test.ts` (extension host, `xvfb-run`, VS Code stable and 1.85.0), `packages/client/test/client.test.ts` (`onCommand`, EXT-07) |
 | PKG-01..06 | P1: Extension packaging and publishing | `feat/extension-packaging` | Pending | `packages/vscode/test/unit/packaging.test.ts`, workflow dry-run |
 | MCP-01..08 | P2: MCP server | `feat/mcp-server` | Pending | `packages/mcp/test/*.test.ts`, `packages/vscode/test/integration/mcp.test.ts` |
 | VERS-01..04 | P1: Independent versioning of packages | `feat/ts-client` (01–03), `feat/extension-packaging` (04) | 01–03 Verified, 04 Pending | `test/self.bats`, `test/resolve.bats`, `packages/client/test/version.test.ts`, README "Releases" (VERS-02); publish workflow check (04) |

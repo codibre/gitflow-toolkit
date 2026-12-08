@@ -218,7 +218,9 @@ packages/vscode/
 - **Status bar** (EXT-08): `$(git-branch) <branchType> · <version.current>`; repository = owner of the active editor's document, else the single repository, else hidden.
 - **Settings** (EXT-13): `gitflow.cliPath`, `gitflow.bashPath`, `gitflow.statusFetch`, `gitflow.timeoutSeconds` (default 120 for mutating, 30 for status).
 - **Activation**: `onStartupFinished` (status bar must show without opening the view) plus implicit command/view activation.
-- **Engine**: `engines.vscode` kept as low as the APIs used in PR 3 allow (proposed `^1.85.0`, to verify against the Cursor base version) so Cursor can install it; newer APIs (MCP, PR 5) are feature-detected at runtime.
+- **Engine**: `engines.vscode` `^1.85.0` with `@types/vscode` `~1.85.0` (kept in step so `vsce` accepts them); the extension host suite runs on 1.85.0 and stable, and Cursor's VS Code base (1.105 and later) is above it. Newer APIs (MCP, PR 5) are feature-detected at runtime.
+- **Bundle**: `tsconfig` uses `module: Preserve` / `moduleResolution: Bundler` because esbuild bundles the ESM client into one CommonJS `dist/extension.js` (target Node 18, the runtime of VS Code 1.85).
+- **Logging**: the client's `onCommand` observer feeds the output channel, so the extension logs stderr and warnings of successful runs too.
 
 ### PR 4 — `feat/extension-packaging`
 
@@ -407,7 +409,7 @@ Example (`gitflow finish --json` without `gh`):
 | Executable bit lost when the `.vsix` is installed | Adapters fail (`adapters/<name>` is executed directly by `adapter_run`) | `chmod` on activation; packaging test | To verify |
 | Cursor support for `vscode.lm.registerMcpServerDefinitionProvider` | No automatic MCP registration in Cursor | Runtime feature detection; documented `.cursor/mcp.json` | To verify |
 | `ELECTRON_RUN_AS_NODE` + `process.execPath` to run the bundled MCP server | Server fails to start | Fallback to `node` on `PATH`; integration test in the VS Code host | To verify |
-| Minimum VS Code engine vs Cursor's VS Code base | Extension not installable in Cursor | Keep `engines.vscode` low; feature-detect newer APIs | To verify |
+| Minimum VS Code engine vs Cursor's VS Code base | Extension not installable in Cursor | `engines.vscode` `^1.85.0`, host suite on 1.85.0 and stable; Cursor builds report VS Code 1.105+ | Mitigated (D3) |
 | Marketplace publisher / Open VSX namespace / npm scope ownership | Cannot publish under the intended IDs | Confirm owners before PR 4; secrets stored in a protected GitHub Environment | Open (organizational) |
 | `develop` reports the previous CLI version (e.g. 0.3.0) while already containing PR 1 | Client version check fails in development and CI | `minCliVersion` override option in tests/dev; packages only published from `main` after 0.4.0 | Mitigated by design |
 | Exact `@modelcontextprotocol/sdk` API (`registerTool`, structured output, in-memory transport) | Rework in PR 5 | Pin version; verify with Context7/docs at PR start | To verify |
