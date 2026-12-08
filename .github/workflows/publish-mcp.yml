@@ -1,0 +1,124 @@
+name: publish-mcp
+
+# Publishes the MCP server (packages/mcp, @codibre/gitflow-toolkit-mcp) to
+# npm when a maintainer pushes an mcp-vX.Y.Z tag on a main commit: the npm
+# tarball is built once, with the CLI of the tagged commit bundled, and that
+# same file goes to npm (with provenance) and to a GitHub release.
+#
+# Run it by hand (workflow_dispatch) with publish unchecked for a dry run:
+# it builds the tarball, runs npm publish --dry-run and uploads the tarball
+# as a workflow artifact only.
+#
+# Secret, in the protected GitHub Environment "npm":
+#   NPM_TOKEN  npm granular access token with read and write access to the
+#              @codibre/gitflow-toolkit-mcp package (or the @codibre scope)
+on:
+  push:
+    tags: ["mcp-v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to npm (run on an mcp-vX.Y.Z tag); unchecked builds the package only
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-mcp-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      publish: ${{ steps.verify.outputs.publish }}
+      version: ${{ steps.verify.outputs.version }}
+      tarball: ${{ steps.verify.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # to check that the tagged commit is on main
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Verify the tag, the branch and the bundled CLI version
+        id: verify
+        env:
+          PUBLISH_INPUT: ${{ inputs.publish }}
+        run: scripts/verify-package-release.sh mcp
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build, lint, type-check and test
+        run: |
+          npm run build
+          npm run check
+
+      # npm pack (bundles the server and copies the CLI) + check-pack.mjs.
+      - name: Package the MCP server
+        run: npm run package -w packages/mcp
+
+      - name: Check the publish (dry run)
+        working-directory: packages/mcp
+        run: npm publish "${{ steps.verify.outputs.artifact }}" --dry-run --access public
+
+      - name: Upload the tarball
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mcp-tarball
+          path: packages/mcp/${{ steps.verify.outputs.artifact }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: write # create the GitHub release
+      id-token: write # npm provenance
+    env:
+      TARBALL: ${{ needs.build.outputs.tarball }}
+      TAG: mcp-v${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: lts/*
+          registry-url: https://registry.npmjs.org
+
+      - name: Download the tarball
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mcp-tarball
+
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          [ -n "$NODE_AUTH_TOKEN" ] || { echo "::error::secret NPM_TOKEN is not set in the npm environment"; exit 1; }
+          npm publish "$TARBALL" --access public --provenance
+
+      - name: Attach the tarball to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$TARBALL" --clobber
+          else
+            gh release create "$TAG" "$TARBALL" --verify-tag --latest=false \
+              --title "Gitflow Toolkit MCP server ${TAG#mcp-v}" \
+              --notes "MCP server for AI assistants. Changes: packages/mcp/CHANGELOG.md. Run it with npx -y @codibre/gitflow-toolkit-mcp (see packages/mcp/README.md)."
+          fi
