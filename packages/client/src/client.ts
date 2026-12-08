@@ -3,6 +3,7 @@ import { type ProcessOutput, runCommand } from './exec.js';
 import { type Host, nodeHost } from './host.js';
 import { GitflowCommandError } from './errors.js';
 import { locateCli } from './locate.js';
+import { canonicalStatusPaths } from './paths.js';
 import type {
   CommandName,
   FinishResult,
@@ -90,8 +91,10 @@ export class GitflowClient {
     return this.resolved;
   }
 
-  status(cwd: string, options: { fetch?: boolean | undefined } & CallOptions = {}): Promise<StatusResult> {
-    return this.run('status', options.fetch ? ['--fetch'] : [], cwd, options);
+  /** On Windows the path fields are in the canonical native form (see canonicalPath). */
+  async status(cwd: string, options: { fetch?: boolean | undefined } & CallOptions = {}): Promise<StatusResult> {
+    const status = await this.run<StatusResult>('status', options.fetch ? ['--fetch'] : [], cwd, options);
+    return canonicalStatusPaths(status, this.host.platform);
   }
 
   start(cwd: string, request: StartRequest, options: CallOptions = {}): Promise<StartResult> {

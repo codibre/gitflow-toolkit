@@ -72,8 +72,13 @@ describe('GitflowClient against the real CLI', () => {
     const gitflow = client();
 
     const status = await gitflow.status(work);
+    // Windows: Git Bash prints C:/Users/runneradmin/... (and /c/... for
+    // gitCommonDir); the client returns the long native form Node.js uses.
+    const root = realpathSync.native(work);
     expect(status.cliVersion).toBe(CLI_VERSION);
-    expect(status.repoRoot).toBe(realpathSync(work));
+    expect(status.repoRoot).toBe(root);
+    expect(status.gitDir).toBe(path.join(root, '.git'));
+    expect(status.gitCommonDir).toBe(path.join(root, '.git'));
     expect(status.branch).toBe('develop');
     expect(status.branchType).toBe('develop');
     expect(status.version).toEqual({ current: '1.4.2', file: 'VERSION', adapter: 'text' });
