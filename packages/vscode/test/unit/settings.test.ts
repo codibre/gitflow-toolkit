@@ -22,12 +22,14 @@ describe('settings', () => {
     const onCommand = (): void => undefined;
     const options = clientOptions(readSettings(getter({ cliPath: '/x/gitflow', bashPath: 'C:\\Git\\bin\\bash.exe' })), {
       minCliVersion: '0.4.0',
+      bundledCliPath: '/ext/cli/bin/gitflow',
       env: { PATH: '/usr/bin' },
       onCommand,
     });
 
     expect(options).toEqual({
       cliPath: '/x/gitflow',
+      bundledCliPath: '/ext/cli/bin/gitflow',
       bashPath: 'C:\\Git\\bin\\bash.exe',
       minCliVersion: '0.4.0',
       timeoutMs: 120_000,

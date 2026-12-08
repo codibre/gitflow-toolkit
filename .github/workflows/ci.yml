@@ -115,3 +115,9 @@ jobs:
       - name: Package the extension
         if: runner.os == 'Linux'
         run: npm run package -w packages/vscode
+
+      # The packaged extension installed with VS Code's installer, without
+      # gitflow on PATH: it must run its bundled CLI.
+      - name: Installed package tests (VS Code stable)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:package -w packages/vscode

@@ -57,6 +57,17 @@ describe('statusTree', () => {
     expect(rows(root)).toEqual(expect.arrayContaining(['Version: -', 'Next release: -', 'Remote: none', 'GitHub CLI: not installed']));
   });
 
+  it('shows where the CLI comes from', () => {
+    const cli = { source: 'bundled' as const, path: '/ext/cli/bin/gitflow' };
+
+    const [root] = statusTree([app], states({ '/work/app': { status: status(), error: undefined } }), cli);
+
+    expect(root?.children?.find((child) => child.label === 'gitflow CLI')).toMatchObject({
+      description: '0.4.0 (bundled)',
+      tooltip: '/ext/cli/bin/gitflow',
+    });
+  });
+
   it('shows one root per repository, loading and failed states included', () => {
     const tree = statusTree(
       [app, lib],

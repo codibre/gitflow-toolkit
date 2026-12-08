@@ -22,7 +22,7 @@ await build({
 if (process.argv.includes('--tests')) {
   await build({
     ...common,
-    entryPoints: ['test/integration/run.ts', 'test/integration/index.ts'],
+    entryPoints: ['test/integration/run.ts', 'test/integration/index.ts', 'test/integration/runPackaged.ts', 'test/integration/packagedIndex.ts'],
     outdir: 'out/test/integration',
     external: ['vscode', '@vscode/test-electron'],
   });
