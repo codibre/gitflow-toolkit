@@ -2,9 +2,11 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { locateBash } from '../src/bash.js';
 
 export const FAKE_CLI = fileURLToPath(new URL('./fixtures/fake-gitflow', import.meta.url));
-export const BASH = 'bash';
+// Git for Windows bash on Windows (never the WSL launcher), bash on PATH elsewhere.
+export const BASH = locateBash({});
 
 export function tempDir(prefix = 'gitflow-client-'): string {
   return mkdtempSync(path.join(tmpdir(), prefix));
