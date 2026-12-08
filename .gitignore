@@ -5,3 +5,4 @@ packages/*/coverage/
 packages/vscode/cli/
 *.vsix
 *.tsbuildinfo
+packages/vscode/.vscode-test/
