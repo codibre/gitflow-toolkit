@@ -1,4 +1,4 @@
-SHELL_FILES := bin/gitflow install.sh scripts/verify-package-release.sh $(wildcard lib/*.sh lib/commands/*.sh adapters/node adapters/text test/helpers/*.bash test/helpers/gh-stub)
+SHELL_FILES := bin/gitflow install.sh scripts/verify-package-release.sh scripts/github-release.sh $(wildcard lib/*.sh lib/commands/*.sh adapters/node adapters/text test/helpers/*.bash test/helpers/gh-stub)
 
 .PHONY: lint test check install uninstall
 
