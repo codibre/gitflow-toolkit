@@ -447,9 +447,9 @@ git status --porcelain   # empty after npm ci
 
 **Done when**:
 
-- [ ] `npm run build -w packages/vscode` produces `dist/extension.js`
-- [ ] Integration test: extension activates; all nine commands registered
-- [ ] Gate check passes: `npm test -w packages/vscode` and ext-integration
+- [x] `npm run build -w packages/vscode` produces `dist/extension.js`
+- [x] Integration test: extension activates; all nine commands registered
+- [x] Gate check passes: `npm test -w packages/vscode` and ext-integration
 
 **Tests**: unit + integration
 **Gate**: pkg-quick + ext-integration
@@ -467,10 +467,10 @@ git status --porcelain   # empty after npm ci
 
 **Done when**:
 
-- [ ] Two folders in the same repo → one entry; folder outside any repo ignored; folder add/remove handled
-- [ ] Five refreshes within 300 ms → one CLI call
-- [ ] Lock rejects a second mutating call for the same repo, allows another repo
-- [ ] Gate check passes: `npm test -w packages/vscode`
+- [x] Two folders in the same repo → one entry; folder outside any repo ignored; folder add/remove handled
+- [x] Five refreshes within 300 ms → one CLI call
+- [x] Lock rejects a second mutating call for the same repo, allows another repo
+- [x] Gate check passes: `npm test -w packages/vscode`
 
 **Tests**: unit
 **Gate**: pkg-quick
@@ -488,9 +488,9 @@ git status --porcelain   # empty after npm ci
 
 **Done when**:
 
-- [ ] Snapshot of tree items for: feat branch, release branch, detached HEAD, null version, multi-repo
-- [ ] Unavailable action shows `reason` as tooltip and still runs on click (CLI decides)
-- [ ] Gate check passes: `npm test -w packages/vscode`
+- [x] Snapshot of tree items for: feat branch, release branch, detached HEAD, null version, multi-repo
+- [x] Unavailable action shows `reason` as tooltip and still runs on click (CLI decides)
+- [x] Gate check passes: `npm test -w packages/vscode`
 
 **Tests**: unit
 **Gate**: pkg-quick
@@ -508,10 +508,10 @@ git status --porcelain   # empty after npm ci
 
 **Done when**:
 
-- [ ] InputBox validator rejects `Feat`, `-x`, `a b`; accepts `123-login.form`
-- [ ] Release QuickPick shows values from `status.next`; explicit version validated `X.Y.Z`
-- [ ] Cancel at any prompt or confirmation → client never called
-- [ ] Gate check passes: `npm test -w packages/vscode`
+- [x] InputBox validator rejects `Feat`, `-x`, `a b`; accepts `123-login.form`
+- [x] Release QuickPick shows values from `status.next`; explicit version validated `X.Y.Z`
+- [x] Cancel at any prompt or confirmation → client never called
+- [x] Gate check passes: `npm test -w packages/vscode`
 
 **Tests**: unit
 **Gate**: pkg-quick
@@ -529,10 +529,10 @@ git status --porcelain   # empty after npm ci
 
 **Done when**:
 
-- [ ] `pullRequest.url` preferred over `compareUrl`; neither → no button
-- [ ] Failure shows the CLI message; partial `pushed:true` mentioned
-- [ ] Output channel log contains no `GH_TOKEN`/`GITHUB_TOKEN` even when set in env (test)
-- [ ] Gate check passes: `npm test -w packages/vscode`
+- [x] `pullRequest.url` preferred over `compareUrl`; neither → no button
+- [x] Failure shows the CLI message; partial `pushed:true` mentioned
+- [x] Output channel log contains no `GH_TOKEN`/`GITHUB_TOKEN` even when set in env (test)
+- [x] Gate check passes: `npm test -w packages/vscode`
 
 **Tests**: unit
 **Gate**: pkg-quick
@@ -550,8 +550,8 @@ git status --porcelain   # empty after npm ci
 
 **Done when**:
 
-- [ ] Hidden with zero repos; follows active editor across two repos; null version renders `-`
-- [ ] Gate check passes: `npm test -w packages/vscode`
+- [x] Hidden with zero repos; follows active editor across two repos; null version renders `-`
+- [x] Gate check passes: `npm test -w packages/vscode`
 
 **Tests**: unit
 **Gate**: pkg-quick
@@ -569,10 +569,10 @@ git status --porcelain   # empty after npm ci
 
 **Done when**:
 
-- [ ] With a fake Git API: state change → one refresh after debounce
-- [ ] Without the Git API: watcher patterns built from `gitDir`/`gitCommonDir` (linked worktree case)
-- [ ] Disposables released on deactivate
-- [ ] Gate check passes: `npm test -w packages/vscode`
+- [x] With a fake Git API: state change → one refresh after debounce
+- [x] Without the Git API: watcher patterns built from `gitDir`/`gitCommonDir` (linked worktree case)
+- [x] Disposables released on deactivate
+- [x] Gate check passes: `npm test -w packages/vscode`
 
 **Tests**: unit
 **Gate**: pkg-quick
@@ -590,9 +590,9 @@ git status --porcelain   # empty after npm ci
 
 **Done when**:
 
-- [ ] Ten failing commands with a missing CLI → one notification
-- [ ] Changing `gitflow.cliPath` recreates the client and refreshes
-- [ ] Gate check passes: `npm run check`
+- [x] Ten failing commands with a missing CLI → one notification
+- [x] Changing `gitflow.cliPath` recreates the client and refreshes
+- [x] Gate check passes: `npm run check`
 
 **Tests**: unit
 **Gate**: pkg-full
@@ -610,9 +610,9 @@ git status --porcelain   # empty after npm ci
 
 **Done when**:
 
-- [ ] Fake CLI receives `start feat my-branch --json` with `cwd` = repo root
-- [ ] Multi-root fixture shows two repository nodes
-- [ ] Gate check passes: ext-integration in CI (Linux), `npm run check`
+- [x] Fake CLI receives `start feat my-branch --json` with `cwd` = repo root
+- [x] Multi-root fixture shows two repository nodes
+- [x] Gate check passes: ext-integration in CI (Linux), `npm run check`
 
 **Tests**: integration
 **Gate**: ext-integration
@@ -626,6 +626,12 @@ xvfb-run -a npm run test:integration -w packages/vscode
 ```
 
 **Commit**: `test(vscode): add the extension host smoke suite`
+
+**Notes (as built)**:
+
+- The smoke suite runs headless under `xvfb-run` against VS Code stable and 1.85.0 (the `engines.vscode` minimum); a small in-host runner (`test/integration/harness.ts`) replaces mocha, whose `glob`/`minimatch` dependencies had open advisories.
+- Prompts and notifications are replaced through the object `activate` returns (`overridePorts`, test support only): a test cannot stub `vscode.window` for another extension.
+- Each extension source module has its unit test; `settings`, `output` and `messages` (result → message mapping) were added to the planned list. `commands/navigation.ts` holds `openPullRequest` and `showActions`.
 
 ---
 
