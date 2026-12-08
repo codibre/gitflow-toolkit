@@ -40,6 +40,37 @@ export function quoteWindowsProgram(file: string): string {
   return `"${file}"`;
 }
 
+// Signal numbers of the Cygwin/MSYS2 runtime (newlib sys/signal.h).
+const MSYS_SIGNALS: Readonly<Record<number, NodeJS.Signals>> = {
+  1: 'SIGHUP',
+  2: 'SIGINT',
+  3: 'SIGQUIT',
+  4: 'SIGILL',
+  5: 'SIGTRAP',
+  6: 'SIGABRT',
+  8: 'SIGFPE',
+  9: 'SIGKILL',
+  10: 'SIGBUS',
+  11: 'SIGSEGV',
+  12: 'SIGSYS',
+  13: 'SIGPIPE',
+  14: 'SIGALRM',
+  15: 'SIGTERM',
+};
+
+/**
+ * The signal that ended an MSYS2 process, read from its Windows exit code.
+ * Started from a Windows process, the runtime exits with its wait status
+ * byte-swapped (pinfo::exit): exit status N becomes N, death by signal S
+ * becomes S << 8 (0x80 set in S when it dumped core).
+ */
+export function msysSignal(exitCode: number | null): NodeJS.Signals | undefined {
+  if (exitCode === null || exitCode < 0x100 || exitCode > 0xffff || (exitCode & 0xff) !== 0) {
+    return undefined;
+  }
+  return MSYS_SIGNALS[(exitCode >> 8) & 0x7f];
+}
+
 /** `taskkill.exe` from the Windows system directory, never from PATH. */
 export function taskkillPath(env: Record<string, string | undefined>): string {
   const key = Object.keys(env).find((name) => name.toLowerCase() === 'systemroot');

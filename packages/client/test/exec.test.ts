@@ -168,7 +168,8 @@ describe('runCommand', () => {
     const error = await failure(runCommand(options({ FAKE_GITFLOW_SIGNAL: 'KILL' })));
 
     expect(error).toBeInstanceOf(CliProtocolError);
-    expect((error as CliProtocolError).message).toContain('SIGKILL');
+    // Windows has no signals: the MSYS2 runtime exits with 9 << 8, read back as SIGKILL.
+    expect((error as CliProtocolError).message).toContain('killed by SIGKILL');
   });
 
   it('kills the CLI and its children and throws CliTimeoutError on timeout', async () => {

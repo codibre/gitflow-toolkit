@@ -9,7 +9,7 @@ import {
   GitflowUsageError,
 } from './errors.js';
 import { type CommandName, type GitflowEnvelope, SUPPORTED_SCHEMA_VERSIONS } from './types.js';
-import { quoteMsysArgument, quoteWindowsProgram, taskkillPath } from './windows.js';
+import { msysSignal, quoteMsysArgument, quoteWindowsProgram, taskkillPath } from './windows.js';
 
 const MAX_BUFFER = 16 * 1024 * 1024;
 
@@ -141,12 +141,7 @@ export function runCli(
         return;
       }
       if (typeof error.code === 'number' || error.signal) {
-        resolve({
-          stdout,
-          stderr,
-          exitCode: typeof error.code === 'number' ? error.code : null,
-          signal: error.signal ?? null,
-        });
+        resolve(exitOutput(stdout, stderr, typeof error.code === 'number' ? error.code : null, error.signal ?? null, runtime.platform));
         return;
       }
       if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
@@ -162,6 +157,22 @@ export function runCli(
       timer = setTimeout(() => stop(new CliTimeoutError(timeoutMs)), timeoutMs);
     }
   });
+}
+
+// Windows has no signals: the MSYS2 runtime reports a death by signal in
+// the exit code, read back here so callers see the same as on POSIX.
+function exitOutput(
+  stdout: string,
+  stderr: string,
+  exitCode: number | null,
+  signal: NodeJS.Signals | null,
+  platform: NodeJS.Platform,
+): ProcessOutput {
+  const msys = platform === 'win32' && signal === null ? msysSignal(exitCode) : undefined;
+  if (msys !== undefined) {
+    return { stdout, stderr, exitCode: null, signal: msys };
+  }
+  return { stdout, stderr, exitCode, signal };
 }
 
 /**
@@ -242,8 +253,7 @@ function parseEnvelope(command: CommandName, output: ProcessOutput): GitflowEnve
     new CliProtocolError({ reason, stdout: output.stdout, stderr: output.stderr });
 
   if (output.stdout.trim() === '') {
-    const exit = output.signal ? `killed by ${output.signal}` : `exit code ${output.exitCode}`;
-    throw protocolError(`stdout is empty (${exit})`);
+    throw protocolError(`stdout is empty (${exitDescription(output)})`);
   }
   let document: unknown;
   try {
@@ -264,6 +274,18 @@ function parseEnvelope(command: CommandName, output: ProcessOutput): GitflowEnve
     throw protocolError('stdout is not a gitflow JSON envelope');
   }
   return document;
+}
+
+function exitDescription(output: ProcessOutput): string {
+  if (output.signal) {
+    return `killed by ${output.signal}`;
+  }
+  // Exit statuses fit in a byte; larger codes come from Windows, e.g. an
+  // NTSTATUS such as 0xC000013A when the process was terminated.
+  if (output.exitCode !== null && output.exitCode > 0xff) {
+    return `terminated with exit code ${output.exitCode} (0x${output.exitCode.toString(16).toUpperCase()})`;
+  }
+  return `exit code ${output.exitCode}`;
 }
 
 function isEnvelope(document: Record<string, unknown>): document is Record<string, unknown> & GitflowEnvelope {

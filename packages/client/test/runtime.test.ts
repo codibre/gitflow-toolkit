@@ -1,7 +1,8 @@
 import type { ChildProcess, ExecFileException, ExecFileOptionsWithStringEncoding } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
-import { CliAbortedError, CliTimeoutError, GitflowError } from '../src/errors.js';
-import { cliInvocation, type ProcessRuntime, runCli } from '../src/exec.js';
+import { CliAbortedError, CliProtocolError, CliTimeoutError, GitflowError } from '../src/errors.js';
+import { cliInvocation, type ProcessRuntime, runCli, runCommand } from '../src/exec.js';
+import { envelope } from './fake.js';
 
 // runCli with a fake runtime: the Windows code paths, checked on every OS.
 
@@ -156,4 +157,45 @@ describe('runCli with a fake runtime', () => {
     await expect(settled).resolves.toBeInstanceOf(CliAbortedError);
   });
 
+  it.each<[NodeJS.Platform, number, NodeJS.Signals | null, number | null]>([
+    ['win32', 2304, 'SIGKILL', null],
+    ['win32', 1, null, 1],
+    ['linux', 2304, null, 2304],
+  ])('%s: reads exit code %s as signal %s', async (platform, code, signal, exitCode) => {
+    const { runtime, runs } = fakeRuntime(platform);
+
+    const pending = runCli('bash', 'gitflow', ['status'], {}, runtime);
+    runs[0]?.callback(exitError(code), '', '');
+
+    await expect(pending).resolves.toEqual({ stdout: '', stderr: '', exitCode, signal });
+  });
+});
+
+describe('runCommand failure messages', () => {
+  async function protocolError(platform: NodeJS.Platform, code: number): Promise<CliProtocolError> {
+    const { runtime, runs } = fakeRuntime(platform);
+    const pending = runCommand({ bash: 'bash', cli: 'gitflow', command: 'status', args: [] }, runtime);
+    runs[0]?.callback(exitError(code), '', '');
+    const error = await pending.catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(CliProtocolError);
+    return error as CliProtocolError;
+  }
+
+  it('names the signal of an MSYS2 process killed on Windows', async () => {
+    expect((await protocolError('win32', 2304)).message).toContain('killed by SIGKILL');
+  });
+
+  it('says a Windows process was terminated when its exit code is not a status', async () => {
+    expect((await protocolError('win32', 0xc000013a)).message).toContain(
+      'terminated with exit code 3221225786 (0xC000013A)',
+    );
+  });
+
+  it('keeps plain exit codes as they are', async () => {
+    const { runtime, runs } = fakeRuntime('linux');
+    const pending = runCommand({ bash: 'bash', cli: 'gitflow', command: 'status', args: [] }, runtime);
+    runs[0]?.callback(exitError(1), envelope({ ok: false, exitCode: 1, error: { message: 'boom' } }), '');
+
+    await expect(pending).rejects.toMatchObject({ message: 'boom', exitCode: 1 });
+  });
 });
