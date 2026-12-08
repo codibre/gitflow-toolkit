@@ -1,5 +1,10 @@
 # gitflow-toolkit
 
+[![GitHub release](https://img.shields.io/github/v/release/codibre/gitflow-toolkit?label=CLI)](https://github.com/codibre/gitflow-toolkit/releases/latest)
+[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-install-007ACC)](https://marketplace.visualstudio.com/items?itemName=codibre.gitflow-toolkit)
+[![Open VSX](https://img.shields.io/open-vsx/v/codibre/gitflow-toolkit?label=Open%20VSX%20(Cursor)&logo=eclipseide)](https://open-vsx.org/extension/codibre/gitflow-toolkit)
+[![npm MCP server](https://img.shields.io/npm/v/@codibre/gitflow-toolkit-mcp?label=npm%20MCP&logo=npm)](https://www.npmjs.com/package/@codibre/gitflow-toolkit-mcp)
+
 A small, language-agnostic CLI that enforces a [git-flow](https://nvie.com/posts/a-successful-git-branching-model/) workflow:
 consistent branch names, automatic version bumps on release and hotfix branches, and tagging on the main branch.
 
@@ -221,9 +226,9 @@ Compatibility: within `schemaVersion` 1, fields may be added but are never remov
 
 ## Editor integration
 
-The **Gitflow Toolkit** extension for VS Code and Cursor (`codibre.gitflow-toolkit`, on the Visual Studio Marketplace and Open VSX) runs these commands from the editor: a Status view with the branch, version and next versions of each repository, an Actions view, a status bar item and palette commands, with confirmation before anything is pushed. It bundles the CLI, so it needs only `git` and `bash`; it is a front end for `--json`, and every flow rule stays in the CLI. See [packages/vscode/README.md](packages/vscode/README.md).
+The **Gitflow Toolkit** extension for VS Code and Cursor (`codibre.gitflow-toolkit`, on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=codibre.gitflow-toolkit) for VS Code and [Open VSX](https://open-vsx.org/extension/codibre/gitflow-toolkit) for Cursor, VSCodium and other editors) runs these commands from the editor: a Status view with the branch, version and next versions of each repository, an Actions view, a status bar item and palette commands, with confirmation before anything is pushed. It bundles the CLI, so it needs only `git` and `bash`; it is a front end for `--json`, and every flow rule stays in the CLI. See [packages/vscode/README.md](packages/vscode/README.md).
 
-For AI assistants, the **MCP server** [`@codibre/gitflow-toolkit-mcp`](packages/mcp/README.md) exposes `gitflow_status`, `gitflow_start`, `gitflow_finish`, `gitflow_sync` and `gitflow_tag` as MCP tools (`npx -y @codibre/gitflow-toolkit-mcp`), restricted to the folders it is given, with the tools that push marked as destructive. The extension registers it automatically on VS Code 1.101 or later; [packages/mcp/README.md](packages/mcp/README.md) shows the configuration for Cursor, Claude Code and VS Code without the extension.
+For AI assistants, the **MCP server** [`@codibre/gitflow-toolkit-mcp`](https://www.npmjs.com/package/@codibre/gitflow-toolkit-mcp) ([README](packages/mcp/README.md)) exposes `gitflow_status`, `gitflow_start`, `gitflow_finish`, `gitflow_sync` and `gitflow_tag` as MCP tools (`npx -y @codibre/gitflow-toolkit-mcp`), restricted to the folders it is given, with the tools that push marked as destructive. The extension registers it automatically on VS Code 1.101 or later; [packages/mcp/README.md](packages/mcp/README.md) shows the configuration for Cursor, Claude Code and VS Code without the extension.
 
 ## Configuration
 
