@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GitflowError } from '../src/errors.js';
-import { MAX_WINDOWS_ARGUMENT_LENGTH, quoteMsysArgument, quoteWindowsProgram, taskkillPath } from '../src/windows.js';
+import { MAX_WINDOWS_ARGUMENT_LENGTH, msysSignal, quoteMsysArgument, quoteWindowsProgram, taskkillPath } from '../src/windows.js';
 import { msysArgv } from './msys.js';
 
 const BASH = 'C:\\Program Files\\Git\\bin\\bash.exe';
@@ -56,6 +56,24 @@ describe('quoteWindowsProgram', () => {
   it('quotes the program path and refuses a double quote in it', () => {
     expect(quoteWindowsProgram(BASH)).toBe(`"${BASH}"`);
     expect(() => quoteWindowsProgram('C:\\a"b\\bash.exe')).toThrow(GitflowError);
+  });
+});
+
+describe('msysSignal', () => {
+  it.each<[number | null, NodeJS.Signals | undefined]>([
+    [2304, 'SIGKILL'],
+    [15 << 8, 'SIGTERM'],
+    [(0x80 | 11) << 8, 'SIGSEGV'],
+    [2 << 8, 'SIGINT'],
+    [0, undefined],
+    [1, undefined],
+    [255, undefined],
+    [0x101, undefined],
+    [40 << 8, undefined],
+    [0xc000013a, undefined],
+    [null, undefined],
+  ])('reads exit code %s as %s', (exitCode, signal) => {
+    expect(msysSignal(exitCode)).toBe(signal);
   });
 });
 
