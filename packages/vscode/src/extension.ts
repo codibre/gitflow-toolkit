@@ -8,7 +8,7 @@ import { openPullRequest, showActions } from './commands/navigation';
 import { startHotfix, startRelease, startWork } from './commands/start';
 import { type GitApiLike, GitWatcher } from './gitWatcher';
 import { RepositoryLock } from './lock';
-import { mcpApi, registerMcpServer } from './mcp';
+import { cursorMcpApi, mcpApi, registerMcpServer } from './mcp';
 import { editorPath } from './paths';
 import { formatCommandEvent } from './output';
 import type { GitflowApi, Notifier, Prompter } from './ports';
@@ -32,7 +32,7 @@ export interface GitflowExtensionApi {
   repositories(): readonly Repository[];
   statusTree(): TreeNode[];
   actionsTree(): TreeNode[];
-  /** Definitions of the registered MCP server; undefined when the editor has no MCP API. */
+  /** Definitions of the registered MCP server; undefined without VS Code's MCP API (older VS Code, Cursor). */
   mcpServerDefinitions(): Promise<object[]> | undefined;
   /** Replaces the prompts and notifications; undefined restores the editor's. */
   overridePorts(ports: { prompter?: Prompter | undefined; notifier?: Notifier | undefined }): void;
@@ -183,10 +183,10 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
     }),
   );
 
-  // The MCP server for the editor's AI assistant (VS Code 1.101+), run with
+  // The MCP server for the editor's AI assistant (VS Code 1.101+ or Cursor), run with
   // the CLI and the repositories the extension uses.
   const mcpChanged = new vscode.EventEmitter<void>();
-  const mcp = registerMcpServer(mcpApi(vscode), {
+  const mcp = registerMcpServer({ vscode: mcpApi(vscode), cursor: cursorMcpApi(vscode) }, {
     extensionPath: context.extensionPath,
     version: String((context.extension.packageJSON as { version?: unknown }).version),
     execPath: process.execPath,
@@ -255,7 +255,7 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
     repositories: () => registry.list(),
     statusTree: () => statusTree(registry.list(), stateOf, cli),
     actionsTree: () => actionsTree(registry.list(), stateOf),
-    mcpServerDefinitions: () => (mcp === undefined ? undefined : Promise.resolve(mcp.provider.provideMcpServerDefinitions(undefined))),
+    mcpServerDefinitions: () => (mcp?.provider === undefined ? undefined : Promise.resolve(mcp.provider.provideMcpServerDefinitions(undefined))),
     overridePorts: (ports) => {
       prompterOverride = ports.prompter;
       notifierOverride = ports.notifier;

@@ -84,7 +84,7 @@ The current VS Code docs call `.vscode/mcp.json` the older format and also read 
 }
 ```
 
-To verify: the `mcpServers` shape is Cursor's documented format, but this snippet, the `${workspaceFolder}` interpolation and whether Cursor picks up the extension's registration have not been checked in Cursor yet. If `${workspaceFolder}` is not expanded, use the absolute path of the repository.
+To verify: the `mcpServers` shape is Cursor's documented format, but this snippet and the `${workspaceFolder}` interpolation have not been checked in Cursor yet. With the Gitflow Toolkit extension installed, Cursor gets the server from the extension and needs no configuration. If `${workspaceFolder}` is not expanded, use the absolute path of the repository.
 
 ### Claude Code
 
