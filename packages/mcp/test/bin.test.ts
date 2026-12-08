@@ -62,7 +62,7 @@ describe('gitflow-toolkit-mcp over stdio', () => {
 
   beforeAll(() => {
     execFileSync(process.execPath, ['esbuild.mjs'], { cwd: PACKAGE, stdio: 'pipe' });
-    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'gitflow-mcp-e2e-')));
+    const dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'gitflow-mcp-e2e-')));
     env = isolatedEnv(dir);
 
     // A copy of this checkout's CLI. develop reports the previous release

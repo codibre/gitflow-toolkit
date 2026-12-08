@@ -1,5 +1,6 @@
-import { realpathSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import path from 'node:path';
+import { realNativePath } from '@codibre/gitflow-toolkit-client';
 
 /** A repository argument that the server refuses: no CLI runs. */
 export class RootError extends Error {
@@ -15,7 +16,8 @@ export class RootError extends Error {
 
 /**
  * The folders the tools may run in: each `--root` resolved against `cwd`
- * with symlinks followed, without duplicates; `cwd` when none is given.
+ * with symlinks followed (on Windows in the long native form), without
+ * duplicates; `cwd` when none is given.
  */
 export function normalizeRoots(roots: readonly string[], cwd: string): string[] {
   const given = roots.length > 0 ? roots : [cwd];
@@ -65,9 +67,12 @@ function isInside(target: string, root: string): boolean {
   return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
+// The client's canonical form, which its results use: on Windows the long
+// native path (8.3 short names expanded), so roots, repositories and the
+// repoRoot the CLI reports compare equal.
 function realDirectory(target: string): string | undefined {
   try {
-    const real = realpathSync(target);
+    const real = realNativePath(target);
     return statSync(real).isDirectory() ? real : undefined;
   } catch {
     return undefined;

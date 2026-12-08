@@ -118,7 +118,7 @@ describe('MCP tools', () => {
   }
 
   beforeEach(async () => {
-    const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'gitflow-mcp-tools-')));
+    const base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'gitflow-mcp-tools-')));
     root = path.join(base, 'repo');
     other = path.join(base, 'other');
     mkdirSync(root);
