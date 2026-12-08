@@ -11,6 +11,8 @@ export default tseslint.config(
       'packages/*/out/**',
       'packages/*/coverage/**',
       'packages/*/.vscode-test/**',
+      // The CLI copy bundled into the extension package.
+      'packages/vscode/cli/**',
       'adapters/**',
       'test/**',
     ],
@@ -19,9 +21,9 @@ export default tseslint.config(
   ...tseslint.configs.strict,
   {
     // Build scripts run on Node.js.
-    files: ['packages/*/*.mjs'],
+    files: ['packages/*/*.mjs', 'packages/*/scripts/*.mjs'],
     languageOptions: {
-      globals: { process: 'readonly', console: 'readonly' },
+      globals: { process: 'readonly', console: 'readonly', Buffer: 'readonly' },
     },
   },
   {
