@@ -1,0 +1,42 @@
+name: release
+
+# A release or hotfix merged into main changes the version file: tag the
+# release and open the back-merge pull request (main -> develop, or the open
+# release/*). Both steps are idempotent, so re-running the job is safe.
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+
+permissions:
+  contents: write # push the tag
+  pull-requests: write # open the back-merge pull request
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0 # full history and tags
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          gh auth status # fail instead of falling back to printing a compare URL
+
+      - name: Tag the release
+        run: bin/gitflow tag
+
+      - name: Open the back-merge pull request
+        run: bin/gitflow sync
