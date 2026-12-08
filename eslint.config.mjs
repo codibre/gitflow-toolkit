@@ -13,6 +13,7 @@ export default tseslint.config(
       'packages/*/.vscode-test/**',
       // The CLI copy bundled into the extension package.
       'packages/vscode/cli/**',
+      'packages/mcp/cli/**',
       'adapters/**',
       'test/**',
     ],
