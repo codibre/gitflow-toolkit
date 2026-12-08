@@ -21,6 +21,9 @@ const REQUIRED = [
   'extension/cli/lib/core.sh',
   'extension/cli/adapters/text',
   'extension/LICENSE.txt',
+  'extension/readme.md',
+  'extension/changelog.md',
+  'extension/media/icon.png',
 ];
 const FORBIDDEN = [/(^|\/)node_modules\//, /^extension\/(src|test|out|scripts|\.vscode-test)\//, /\.tsx?$/, /\.map$/, /\.vsix$/];
 

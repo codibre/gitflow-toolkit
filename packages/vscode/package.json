@@ -6,10 +6,15 @@
   "private": true,
   "publisher": "codibre",
   "license": "MIT",
+  "icon": "media/icon.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/codibre/gitflow-toolkit.git",
     "directory": "packages/vscode"
+  },
+  "homepage": "https://github.com/codibre/gitflow-toolkit/tree/main/packages/vscode#readme",
+  "bugs": {
+    "url": "https://github.com/codibre/gitflow-toolkit/issues"
   },
   "engines": {
     "vscode": "^1.85.0"
@@ -30,6 +35,8 @@
     "dist/extension.js",
     "cli/**",
     "media/**",
+    "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "activationEvents": [
@@ -166,7 +173,7 @@
           "type": "string",
           "default": "",
           "scope": "machine-overridable",
-          "markdownDescription": "Path to the `bin/gitflow` script to run. Empty: the first `gitflow` found on `PATH`."
+          "markdownDescription": "Path to the `bin/gitflow` script to run. Empty: the CLI bundled with the extension, then the first `gitflow` found on `PATH`."
         },
         "gitflow.bashPath": {
           "type": "string",
