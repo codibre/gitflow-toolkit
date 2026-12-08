@@ -247,7 +247,7 @@ packages/mcp/
   test/*.test.ts
 ```
 
-- **SDK usage** (to verify against the pinned `@modelcontextprotocol/sdk` version): `new McpServer({ name, version })`, `server.registerTool(name, { title, description, inputSchema, outputSchema, annotations }, handler)` with zod schemas, `StdioServerTransport`; tests with the SDK's in-memory linked transport and `Client`. Older SDK versions expose `server.tool(...)` instead; pin a version that has `registerTool` and structured output.
+- **SDK usage** (verified against `@modelcontextprotocol/sdk` 1.32.2, pinned exactly, with `zod` 4.6.7): `new McpServer({ name, version })` from `@modelcontextprotocol/sdk/server/mcp.js`; `server.registerTool(name, { title, description, inputSchema, outputSchema?, annotations }, handler)` where `inputSchema` is a zod raw shape and the handler receives `(args, extra)` (`extra.signal` aborts on cancellation); `server.tool(...)` is deprecated. `StdioServerTransport` from `.../server/stdio.js`; tests use `InMemoryTransport.createLinkedPair()` from `.../inMemory.js` with `Client` from `.../client/index.js`, and `StdioClientTransport` from `.../client/stdio.js` for the spawned process. In this version a failed input validation comes back as a tool result with `isError: true` (not a protocol error), and a handler that throws is also turned into an `isError` result. No `outputSchema` is declared: the structured content is the CLI `result`, whose schema the CLI owns.
 - **Tools** (MCP-01..05):
 
 | Tool | Input | Annotations |
