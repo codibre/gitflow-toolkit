@@ -3,7 +3,14 @@
 A small, language-agnostic CLI that enforces a [git-flow](https://nvie.com/posts/a-successful-git-branching-model/) workflow:
 consistent branch names, automatic version bumps on release and hotfix branches, and tagging on the main branch.
 
-> **Status:** in development. No release has been published yet. See [docs/design.md](docs/design.md).
+> **Status:** early releases (`0.x`); the command-line interface may still change before `1.0.0`. See the [releases](https://github.com/codibre/gitflow-toolkit/tags) and [docs/design.md](docs/design.md).
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/codibre/gitflow-toolkit/main/install.sh | bash
+gitflow --version
+```
+
+See [Installation](#installation) for options, updates and other install methods.
 
 ## Goals
 
@@ -213,26 +220,35 @@ Rebase short-lived branches (`feat/*`, `bugfix/*`, `chore/*`, `docs/*`) into `de
 
 Delete `release/*` and `hotfix/*` branches once they are merged (on GitHub, enable "Automatically delete head branches"): the toolkit treats any `release/*` on the remote as an open release. When `gitflow sync` back-merges a hotfix into an open release, the version file conflicts; keep the release's version.
 
-## CI tagging example
+## CI release automation
 
-Run `gitflow tag` whenever `main` receives a push. A minimal GitHub Actions job (adapt to your CI):
+When a release or hotfix is merged into `main`, the version file changes. Run `gitflow tag` and `gitflow sync` on that push to tag the release and open the back-merge pull request automatically. Both commands are idempotent, so re-running the job is safe. A GitHub Actions workflow (adapt the version file path and your CI):
 
 ```yaml
-name: tag
+name: release
 
 on:
   push:
     branches: [main]
+    paths: [VERSION] # your version file, e.g. package.json
 
 permissions:
-  contents: write
+  contents: write # push the tag
+  pull-requests: write # open the back-merge pull request
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  tag:
+  release:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0 # full history and tags
 
       - name: Install gitflow-toolkit
@@ -241,14 +257,21 @@ jobs:
             GITFLOW_VERSION=<tag> bash
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Tag the release
+      - name: Tag the release and open the back-merge pull request
         run: |
-          git config user.name "ci"
-          git config user.email "ci@users.noreply.example"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          gh auth status
           gitflow tag
+          gitflow sync
 ```
 
-The job needs the version adapter's runtime (`node` or `python3`) when the project uses one, and permission to push tags.
+Notes:
+
+- The job needs the version adapter's runtime (`node` or `python3`) when the project uses one.
+- On GitHub, allow Actions to create pull requests (Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests").
+- Pull requests opened with the default `GITHUB_TOKEN` do not trigger other workflows. Required status checks are still met when your CI runs on pushes to `main`, because the back-merge pull request's head is the commit already checked there. Otherwise use a GitHub App or fine-grained token instead of `github.token`.
+- This repository runs the same flow in [.github/workflows/release.yml](.github/workflows/release.yml), using its own `bin/gitflow`.
 
 ## Contributing
 
