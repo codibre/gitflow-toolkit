@@ -6,7 +6,7 @@ The toolkit is only usable from a terminal. Developers who live in VS Code or Cu
 
 ## Goals
 
-- [ ] Every command can return one well-formed JSON document on stdout (`--json`), and a new `gitflow status` exposes the repository state the IDE needs; human output is unchanged when `--json` is absent.
+- [x] Every command can return one well-formed JSON document on stdout (`--json`), and a new `gitflow status` exposes the repository state the IDE needs; human output is unchanged when `--json` is absent.
 - [ ] The CLI stays the single source of truth: no wrapper re-implements branch naming, base selection, version resolution or pull-request logic. Wrappers spawn `gitflow` through `execFile` (no shell) and parse JSON.
 - [ ] A developer can run every gitflow command from VS Code or Cursor in at most three interactions (open the view or command palette, pick the action, confirm), with the result (branch, version, pull request URL) shown in the editor.
 - [ ] An MCP-capable assistant (VS Code Copilot agent mode, Cursor, Claude Code) can read the gitflow status and run the commands through typed tools with explicit read-only and destructive annotations.
@@ -42,12 +42,12 @@ The toolkit is only usable from a terminal. Developers who live in VS Code or Cu
 1. WHEN `--json` appears among the arguments of `start`, `finish`, `sync`, `tag` or `status` THEN the system SHALL print exactly one JSON object on stdout and nothing else, and SHALL send every human message (info, warnings, git/gh output) to stderr.
 2. WHEN `--json` is absent THEN the system SHALL keep stdout, stderr and exit codes byte-for-byte identical to the previous release for the same scenario.
 3. WHEN a command succeeds in JSON mode THEN the object SHALL contain `schemaVersion` (integer, `1`), `command`, `ok: true`, `exitCode: 0`, `result` (command-specific object), `warnings` (array of strings) and `error: null`.
-4. WHEN a command fails in JSON mode (precondition, operation or usage error) THEN the object SHALL contain `ok: false`, `exitCode` equal to the process exit code (`1` or `2`), `error.message` with the same text the human mode prints after `gitflow: error: `, and `result` holding every field already known at the time of the failure (e.g. a release branch kept locally after a failed push).
+4. WHEN a command fails in JSON mode (precondition, operation or usage error) THEN the object SHALL contain `ok: false`, `exitCode` equal to the process exit code (`1` or `2`), `error.message` with the same text the human mode prints after `gitflow: error: `, and `result` holding every field already known at the time of the failure (e.g. a release branch kept locally after a failed push). `result` is always an object (`{}` when nothing is known yet). An unexpected failure with no `gitflow: error:` message (e.g. a git command stopping the script) is reported with its own exit status and `error.message` `exited with status N`.
 5. WHEN any string value contains `"`, `\`, control characters (U+0000–U+001F) or non-ASCII UTF-8 THEN the system SHALL escape it so the output parses with a standard JSON parser and round-trips to the original text.
 6. WHEN `start` succeeds THEN `result` SHALL include `branch`, `type`, `base` (remote-tracking ref used), `pushed` and, for `release`/`hotfix`, `version` and `commit`.
-7. WHEN `finish` or `sync` completes THEN `result` SHALL include `base`, `head`, `pushed` (finish) or `upToDate` (sync), `pullRequest` (`{url, state: "created"|"existing"}` or `null`), `compareUrl` (string or `null`) and `mergeMethod` (`"merge"` or `"rebase"`).
-8. WHEN `tag` completes THEN `result` SHALL include `tag`, `version`, `commit`, `created` and `pushed`.
-9. WHEN `--json` is combined with `--help` THEN help SHALL win and print human text (unchanged HELP behavior); `gitflow --version` SHALL stay plain text.
+7. WHEN `finish` or `sync` completes THEN `result` SHALL include `base`, `head`, `pushed` (finish) or `upToDate` (sync), `pullRequest` (`{url, state: "created"|"existing"}` or `null`), `compareUrl` (string or `null`) and `mergeMethod` (`"merge"` or `"rebase"`). `compareUrl` is the URL the human mode prints when `gh` is unavailable on a GitHub remote; it is `null` when `gh` handled the pull request or the remote is not on GitHub.
+8. WHEN `tag` completes THEN `result` SHALL include `tag`, `version`, `commit`, `created` and `pushed`; `created` and `pushed` report what this run did (a second run on a tag already on the remote reports both `false`).
+9. WHEN `--json` is combined with `--help` THEN help SHALL win and print human text (unchanged HELP behavior); `gitflow --version` SHALL stay plain text and `gitflow help` SHALL ignore `--json`.
 10. The JSON output SHALL be produced with `bash` built-ins and the existing dependencies only (no `jq`, `node` or `python3` in the core path), on bash 3.2+.
 
 **Independent Test**: In a bats scenario, run `gitflow start release --json`, parse stdout with `python3 -c 'import json,sys; json.load(sys.stdin)'` and assert `result.branch == "release/1.5.0"`, `result.pushed == true`, and stderr contains the human messages.
@@ -83,7 +83,7 @@ The toolkit is only usable from a terminal. Developers who live in VS Code or Cu
 **Acceptance Criteria**:
 
 1. WHEN `status --json` runs THEN `result.actions` SHALL contain, for `startWork`, `startRelease`, `startHotfix`, `finish`, `sync` and `tag`, an object `{available: boolean, reason: string|null}`.
-2. The hints SHALL be computed by the same shell functions the commands use for their preconditions where those functions exist (branch-type matching, clean tree, open release), and SHALL be documented as advisory: the command re-validates on execution.
+2. The hints SHALL be computed by the same shell functions the commands use for their preconditions where those functions exist (branch-type matching, clean tree, open release), and SHALL be documented as advisory: the command re-validates on execution. Checks that need the network (fetch) are skipped; `sync` is reported unavailable when there is nothing to sync, and `startRelease`/`startHotfix` when the next version cannot be computed (the reason is the resolver's message).
 
 **Independent Test**: On `develop` with a dirty tree, assert `actions.startRelease.available == false` and `reason` mentions uncommitted changes.
 
@@ -229,9 +229,9 @@ The toolkit is only usable from a terminal. Developers who live in VS Code or Cu
 
 | Requirement ID | Story | PR | Status | Tests (planned) |
 | --- | --- | --- | --- | --- |
-| JSON-01..10 | P1: Machine-readable CLI output | `feat/cli-json-output` | Pending | `test/json.bats`, `--json` cases in `start-*.bats`, `finish.bats`, `sync.bats`, `tag.bats`, `cli.bats` |
-| STAT-01..07 | P1: Repository status command | `feat/cli-json-output` | Pending | `test/status.bats`, `help.bats` |
-| HINT-01..02 | P2: Action availability hints | `feat/cli-json-output` | Pending | `test/status.bats` |
+| JSON-01..10 | P1: Machine-readable CLI output | `feat/cli-json-output` | Verified | `test/json.bats`, `--json` cases in `start-work.bats`, `start-release.bats`, `start-hotfix.bats`, `finish.bats`, `sync.bats`, `tag.bats`, `cli.bats`, `e2e.bats` |
+| STAT-01..07 | P1: Repository status command | `feat/cli-json-output` | Verified | `test/status.bats`, `help.bats`, `git.bats` (`git_operation_in_progress`), `e2e.bats` |
+| HINT-01..02 | P2: Action availability hints | `feat/cli-json-output` | Verified | `test/status.bats` |
 | CLIENT-01..09 | P1: TypeScript client | `feat/ts-client` | Pending | `packages/client/test/*.test.ts` |
 | WS-01..05 | P1: Workspace layout and release isolation | `feat/ts-client` | Pending | `test/self.bats`, `install.bats`, `resolve.bats` (package tags) |
 | EXT-01..13 | P1: VS Code / Cursor extension | `feat/vscode-extension` | Pending | `packages/vscode/test/unit/*.test.ts`, `packages/vscode/test/integration/*.test.ts` |

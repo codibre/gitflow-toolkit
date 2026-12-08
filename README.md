@@ -120,8 +120,11 @@ gitflow start hotfix
 gitflow finish
 gitflow sync
 gitflow tag
+gitflow status [--fetch]
 gitflow --version
 ```
+
+Add `--json` to any of `start`, `finish`, `sync`, `tag` or `status` to get the result as one JSON document on stdout (see [JSON output](#json-output)).
 
 Help: `gitflow help` (or `gitflow --help`) lists the commands; `gitflow help <command>` or `gitflow <command> --help` describes one command and its options.
 
@@ -153,6 +156,12 @@ Opens the back-merge pull request from `main` into `develop` (or into the open `
 
 On `main`: reads the version from the version file committed at `HEAD`, creates the annotated tag `<tag_prefix>X.Y.Z` (message `Release X.Y.Z`) and pushes it. Does nothing if the tag already points to `HEAD`; fails if it exists on another commit. Meant to run in CI after a release or hotfix is merged.
 
+### `gitflow status [--fetch]`
+
+Prints where the repository is in the flow: the current branch and its type, any rebase/merge/cherry-pick/revert/bisect in progress, whether the working tree is clean, the version in the working tree, the open `release/*` and `hotfix/*` branches, the versions `start release`, `start release --major` and `start hotfix` would create (computed by the same resolver), the remote, whether `gh` is installed and authenticated, and which commands can run now with the reason when they cannot.
+
+Read-only: never changes the repository, its refs or the remote. It reads only local refs; `--fetch` fetches the remote first (and fails like the other commands when the remote is unreachable). A value that cannot be computed (no or several version files, no remote, `develop` missing on the remote) is shown as `-` with a warning on stderr, and the command still exits `0`. The action hints are advisory: every command checks again when it runs.
+
 ### `gitflow --version`
 
 Prints the toolkit version.
@@ -177,6 +186,38 @@ gitflow finish                       # PR hotfix/1.5.1 -> main; merge commit
 gitflow tag                          # v1.5.1
 gitflow sync                         # back-merge into develop (or the open release/*)
 ```
+
+## JSON output
+
+For editors, scripts and AI assistants, `start`, `finish`, `sync`, `tag` and `status` accept `--json` anywhere after the command name. The command then prints exactly one JSON object on stdout and nothing else; every human message (info, warnings, errors, git and gh output) goes to stderr. Without `--json`, output and exit codes are unchanged. `--help` wins over `--json`, and `gitflow help` and `gitflow --version` always print text. The JSON is produced by bash itself: no `jq`, `node` or `python3` is needed.
+
+The document is an envelope:
+
+```json
+{"schemaVersion":1,"command":"finish","ok":true,"exitCode":0,"result":{"base":"main","head":"release/1.5.0","mergeMethod":"merge","pushed":true,"pullRequest":null,"compareUrl":"https://github.com/acme/app/compare/main...release/1.5.0?expand=1"},"warnings":["gh is not authenticated; run 'gh auth login' to open pull requests automatically"],"error":null}
+```
+
+| Field | Content |
+| --- | --- |
+| `schemaVersion` | `1` |
+| `command` | `start`, `finish`, `sync`, `tag` or `status` |
+| `ok` | `true` when the command succeeded |
+| `exitCode` | the process exit code: `0`, `1` (failure) or `2` (usage error) |
+| `result` | command-specific object (below); on failure it holds the fields already known, e.g. a release branch kept locally after a failed push |
+| `warnings` | the warning messages, without the `gitflow: warning: ` prefix |
+| `error` | `null`, or `{"message": ...}` with the text printed after `gitflow: error: ` |
+
+Results:
+
+| Command | `result` fields |
+| --- | --- |
+| `start` | `branch`, `type`, `base` (remote-tracking ref, e.g. `origin/develop`), `pushed`; for `release` and `hotfix` also `version` and `commit` (the bump commit) |
+| `finish` | `base` (target branch), `head`, `mergeMethod` (`merge` or `rebase`), `pushed`, `pullRequest` (`{"url", "state": "created" \| "existing"}` or `null`), `compareUrl` (the compare URL printed when `gh` is not available on a GitHub remote, else `null`) |
+| `sync` | `base` (target branch), `head`, `mergeMethod` (`merge`), `upToDate`, `pullRequest`, `compareUrl` |
+| `tag` | `tag`, `version`, `commit`, `created` and `pushed` (whether this run created and pushed the tag) |
+| `status` | `cliVersion`, `repoRoot`, `gitDir`, `gitCommonDir` (absolute paths), `branch` (`null` when detached), `branchType` (`feat`, `bugfix`, `chore`, `docs`, `release`, `hotfix`, `main`, `develop`, `other` or `detached`), `operation` (`rebase`, `merge`, `cherry-pick`, `revert`, `bisect` or `null`), `clean`, `config` (`mainBranch`, `developBranch`, `remote`, `tagPrefix`), `version` (`{"current", "file", "adapter"}` or `null`), `openRelease`, `openHotfixes`, `next` (`release`, `majorRelease`, `hotfix`, each `null` when unknown), `remote` (`{"name", "url", "webUrl"}` or `null`), `gh` (`installed`, `authenticated`), `actions` (`startWork`, `startRelease`, `startHotfix`, `finish`, `sync`, `tag`, each `{"available", "reason"}`) |
+
+Compatibility: within `schemaVersion` 1, fields may be added but are never removed or retyped, so clients must ignore unknown fields. A breaking change bumps `schemaVersion`. If the process is killed, stdout may be empty.
 
 ## Configuration
 
