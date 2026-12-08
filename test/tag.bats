@@ -202,3 +202,50 @@ EOF
   [ "$stderr" = "gitflow: error: usage: gitflow tag" ]
   [ -z "$(git tag -l)" ]
 }
+
+@test "tag --json reports the created and pushed tag" {
+  create_release_scenario text 1.5.0
+
+  run --separate-stderr gitflow tag --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" command)" = '"tag"' ]
+  [ "$(json_value "$output" result)" = "{\"tag\":\"v1.5.0\",\"version\":\"1.5.0\",\"commit\":\"$(git rev-parse HEAD)\",\"created\":true,\"pushed\":true}" ]
+  [ "$stderr" = "Tagged $(git rev-parse --short HEAD) as 'v1.5.0' and pushed it to 'origin'." ]
+}
+
+@test "tag --json on an already tagged HEAD reports nothing created nor pushed" {
+  create_release_scenario text 1.5.0
+  run --separate-stderr gitflow tag
+
+  run --separate-stderr gitflow tag --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" result.created)" = false ]
+  [ "$(json_value "$output" result.pushed)" = false ]
+  [ "$(json_value "$output" result.tag)" = '"v1.5.0"' ]
+}
+
+@test "tag --json pushes an existing local tag missing on the remote" {
+  create_release_scenario text 1.5.0
+  git tag -a v1.5.0 -m "Release 1.5.0"
+
+  run --separate-stderr gitflow tag --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" result.created)" = false ]
+  [ "$(json_value "$output" result.pushed)" = true ]
+}
+
+@test "tag --json on a tag of another commit reports the error" {
+  create_release_scenario text 1.5.0
+  git tag -a v1.5.0 -m "Release 1.5.0" HEAD~1
+  git push --quiet origin refs/tags/v1.5.0
+
+  run --separate-stderr gitflow tag --json
+
+  [ "$status" -eq 1 ]
+  [ "$(json_value "$output" ok)" = false ]
+  [ "$(json_value "$output" result.tag)" = '"v1.5.0"' ]
+  [ "$(json_value "$output" error.message)" = "\"tag 'v1.5.0' already exists on a different commit\"" ]
+}

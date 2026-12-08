@@ -21,6 +21,11 @@ cmd_tag() {
   tag="${GF_TAG_PREFIX}${version}"
   remote="$(git_remote_name)"
   head="$(git rev-parse HEAD)"
+  json_result_set tag "$(json_str "$tag")"
+  json_result_set version "$(json_str "$version")"
+  json_result_set commit "$(json_str "$head")"
+  json_result_set created false
+  json_result_set pushed false
 
   if git show-ref --verify --quiet "refs/tags/${tag}"; then
     [ "$(git rev-parse "${tag}^{commit}")" = "$head" ] ||
@@ -33,6 +38,7 @@ cmd_tag() {
   fi
 
   git tag -a "$tag" -m "Release ${version}"
+  json_result_set created true
   tag_push "$tag" "$remote"
   info "Tagged $(git rev-parse --short HEAD) as '${tag}' and pushed it to '${remote}'."
 }
@@ -52,4 +58,5 @@ tag_committed_version() {
 
 tag_push() {
   git push --quiet "$2" "refs/tags/$1" || die "could not push tag '$1' to '$2'"
+  json_result_set pushed true
 }
