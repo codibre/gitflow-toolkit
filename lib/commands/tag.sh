@@ -54,14 +54,14 @@ tag_exists_on() {
 
 # Reads from HEAD, not the working tree, so uncommitted edits never leak into
 # the tag. Runs in a subshell so the EXIT trap only cleans up its temp dir.
+# No locals here: bash 3.2 runs the trap after leaving the function scope.
 tag_committed_version() {
   (
-    local tmpdir
-    tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/gitflow-tag.XXXXXX")" || die "cannot create a temporary directory"
-    trap 'rm -rf "$tmpdir"' EXIT
-    local file="${tmpdir}/${GF_ADAPTER_FILE##*/}"
-    git_show_file HEAD "$GF_ADAPTER_FILE" "$file"
-    adapter_get "$file"
+    tag_tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/gitflow-tag.XXXXXX")" || die "cannot create a temporary directory"
+    trap 'rm -rf "$tag_tmpdir"' EXIT
+    tag_file="${tag_tmpdir}/${GF_ADAPTER_FILE##*/}"
+    git_show_file HEAD "$GF_ADAPTER_FILE" "$tag_file"
+    adapter_get "$tag_file"
   )
 }
 
