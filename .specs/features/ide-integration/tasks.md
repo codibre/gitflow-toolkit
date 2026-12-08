@@ -419,6 +419,7 @@ bin/gitflow status --json | python3 -m json.tool   # valid JSON, adapter "text"
 - [x] `check (ubuntu-latest)` and `check (macos-latest)` unchanged
 - [ ] `packages (ubuntu-latest)` green in CI; Windows client tests run (smoke against real CLI via Git Bash — result recorded, to verify): pending the first CI run of the pull request
   - First `windows-latest` run: 7 client failures — children left running after a timeout/abort, `'quoted'` received as `quoted`, SIGKILL reported as exit code 2304, `repoRoot` as `C:/Users/runneradmin/...` vs `C:\Users\RUNNER~1\...`, a `bash$` expectation, and a smoke test depending on the previous one. Fixed in `bugfix/windows-client` (design: "Windows (Git for Windows bash)"); the extension and MCP suites had not run on Windows yet (npm stops at the first failing workspace), so the job stays `continue-on-error` until a run of the fix passes
+  - Second run (PR #44): every client test failed with exit 127, as `execFile` dropped `argv0` (and, on POSIX, `detached`, so only bash was killed on timeout); MCP `bin.test.ts` failed on a CRLF `LICENSE`. Fixed by spawning the CLI directly, kill tests whose marker is written by a child process, and `LICENSE text eol=lf`
 - [x] TESTING.md lists unit (vitest), ext-integration and the new gates
 - [x] Gate check passes: `make check` and `npm run check`
 
