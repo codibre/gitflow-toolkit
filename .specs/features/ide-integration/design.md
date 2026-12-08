@@ -160,6 +160,7 @@ package.json                 # private, npm workspaces: ["packages/*"], dev tool
 package-lock.json
 .gitflow-toolkit             # version_adapter=text  (keeps VERSION as the toolkit's version file)
 .gitignore                   # node_modules/, packages/*/dist/, packages/*/out/, *.vsix, packages/vscode/cli/
+.gitattributes               # eol=lf for every file bash reads (Git for Windows checkouts)
 tsconfig.base.json
 eslint.config.mjs
 packages/client/
@@ -185,7 +186,8 @@ test/self.bats               # the repo's own status resolves to the text adapte
   - `exec.ts` — `execFile(bash, [script, ...args, '--json'], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0' }, timeout, signal, maxBuffer, windowsHide: true })` (CLIENT-02/07/08). Collects stdout/stderr even on non-zero exit.
   - `version.ts` — `bash script --version`, `X.Y.Z` compare against `minCliVersion` (CLIENT-06). Option `minCliVersion` overridable for development builds (see Risks: develop reports the previous version).
   - `errors.ts` — `GitflowError` (base) → `CliNotFoundError`, `BashNotFoundError`, `CliVersionError`, `CliProtocolError`, `CliTimeoutError`, `CliAbortedError`, `GitflowCommandError` → `GitflowUsageError`.
-- **Dependencies**: Node ≥ 20 built-ins only (no runtime npm deps).
+- **Dependencies**: Node ≥ 20 built-ins only (no runtime npm deps). Dev tooling (root): TypeScript 6.0 (typescript-eslint does not support 7 yet), typescript-eslint, vitest 5 (Node ≥ 22.12 to run the tests).
+- **Process group**: on POSIX the CLI is started with `detached: true` (passed through `execFile` to `spawn`), so a timeout or abort kills the whole group (`git`, `gh`) and the output pipes close at once.
 - **Reuses**: the JSON contract of PR 1.
 
 ### PR 3 — `feat/vscode-extension`

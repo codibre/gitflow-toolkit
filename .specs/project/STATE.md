@@ -1,7 +1,7 @@
 # State
 
-**Last Updated:** 2026-12-07
-**Current Work:** ide-integration D1 (`feat/cli-json-output`): `--json` on every command and `gitflow status` implemented; next D2 (`feat/ts-client`).
+**Last Updated:** 2026-12-08
+**Current Work:** ide-integration D2 (`feat/ts-client`): npm workspaces and the TypeScript client (`packages/client`) implemented; next D3 (`feat/vscode-extension`).
 
 ---
 
@@ -97,6 +97,20 @@
 **Reason:** Integrations (IDE extension, MCP server) must not scrape human text nor re-implement the flow; temp files survive the `$(...)` subshells where `die`/`warn` run.
 **Trade-off:** JSON mode needs `mktemp` and `rm` besides git and bash; encoding is pure bash (no `jq`).
 **Impact:** `lib/json.sh`, hooks in `die`/`usage_error`/`warn`/`adapter_run`, result fields in each command, new `gitflow status`.
+
+### AD-014: npm workspaces for the TypeScript packages (2026-12-08)
+
+**Decision:** The editor integrations live under `packages/*` as npm workspaces (root `package.json` is `private`, dev tooling only: TypeScript 6.0, typescript-eslint, vitest). `.gitflow-toolkit` pins the toolkit's own `version_adapter=text`; `.gitignore` covers `node_modules/` and build outputs; `.gitattributes` keeps LF endings in every file bash reads (Git for Windows checkouts).
+**Reason:** One repository keeps the CLI and its wrappers on the same JSON contract; npm ships with Node, so contributors need no extra tool. Without the pin, auto-detection would find both `package.json` and `VERSION` and the toolkit's own release would fail.
+**Trade-off:** Contributors to the packages need Node.js 22.12+ (vitest 5); TypeScript stays on 6.0 until typescript-eslint supports 7.
+**Impact:** `make install` and `install.sh` are unchanged (they copy only `bin lib adapters VERSION LICENSE`); CI gains a `packages` job (Windows informative).
+
+### AD-015: Independent versioning of the CLI and the packages (2026-12-08)
+
+**Decision:** The CLI keeps `VERSION` and `vX.Y.Z` tags from its own flow; each package keeps its own `package.json` version, bumped in its own pull request, and is tagged `<package>-vX.Y.Z` on `main` by a maintainer. Each package declares `gitflowToolkit.minCliVersion`, enforced at runtime by the client.
+**Reason:** An extension fix must not force a CLI release and vice versa.
+**Trade-off:** A release that carries only package changes still bumps the CLI minor; package tags are pushed by hand (tags pushed with `GITHUB_TOKEN` do not start workflows).
+**Impact:** The resolver and `install.sh` ignore package tags (regression tests); `develop` reports the previous CLI version, so development builds and tests override `minCliVersion`.
 
 ---
 

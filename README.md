@@ -321,6 +321,13 @@ Notes:
 - Write tests first (TDD: red, green, refactor).
 - Use [Conventional Commits](https://www.conventionalcommits.org/).
 - Start from `develop` (`gitflow start feat <name>`) and open the pull request into `develop`; it is merged with rebase.
+- The TypeScript packages under `packages/` (npm workspaces; `packages/client` runs the CLI for the editor integrations) need Node.js 22.12 or later: run `npm ci && npm run build && npm run check` (lint, type-check and [vitest](https://vitest.dev) tests). The CLI itself never needs Node.js.
+
+## Releases
+
+- The CLI is versioned by `VERSION` and tagged `vX.Y.Z` by its own flow: `gitflow start release` or `gitflow start hotfix`, then [release.yml](.github/workflows/release.yml) runs `gitflow tag` and `gitflow sync` once the branch reaches `main`. Release and hotfix branches bump only `VERSION`: `.gitflow-toolkit` pins `version_adapter=text`, so the root `package.json` is never taken as the version file.
+- Each package keeps its own `version` in its `package.json`, bumped in its own pull request into `develop`, and is tagged `<package>-vX.Y.Z` (e.g. `vscode-v1.0.0`, `mcp-v1.0.0`) on a `main` commit by a maintainer. The CLI's version resolution and `install.sh` ignore these tags.
+- Each package declares the oldest CLI it supports in `gitflowToolkit.minCliVersion`; the client refuses an older CLI at runtime.
 
 ## License
 
