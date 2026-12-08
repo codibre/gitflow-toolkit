@@ -1,7 +1,7 @@
 # IDE Integration Design
 
 **Spec**: `.specs/features/ide-integration/spec.md`
-**Status**: Draft
+**Status**: Implemented (D1–D5)
 
 ---
 
@@ -88,7 +88,7 @@ sequenceDiagram
 | --- | --- |
 | Toolkit's own version detection | `.gitflow-toolkit` with `version_adapter=text` (auto-detection in `adapter_scan_root` would otherwise die on `package.json` + `VERSION`) |
 | VS Code built-in Git | `vscode.extensions.getExtension('vscode.git').exports.getAPI(1)` → `onDidOpenRepository`, `repository.state.onDidChange` (change signal only); fallback `FileSystemWatcher` on `gitDir`/`gitCommonDir` from `status` |
-| VS Code language-model API | `vscode.lm.registerMcpServerDefinitionProvider` + `contributes.mcpServerDefinitionProviders` (runtime feature-detected; to verify minimum VS Code version and Cursor support) |
+| VS Code language-model API | `vscode.lm.registerMcpServerDefinitionProvider` + `contributes.mcpServerDefinitionProviders` (runtime feature-detected; VS Code 1.101+; Cursor support to verify) |
 | MCP clients | stdio transport from `@modelcontextprotocol/sdk` |
 | Marketplaces | `@vscode/vsce` (VS Code Marketplace), `ovsx` (Open VSX), npm registry (MCP package) |
 
@@ -231,7 +231,7 @@ packages/vscode/
 - `packages/vscode/README.md`, `CHANGELOG.md`, `LICENSE` (copy of the root one; a unit test keeps them equal), `media/icon.png` (256×256, rendered from `media/gitflow.svg` by the dependency-free `scripts/render-icon.mjs`; `--check` is a unit test).
 - `.github/workflows/publish-vscode.yml` (PKG-03/04, VERS-04):
   - `on: push: tags: ['vscode-v*']` and `workflow_dispatch` with a `publish` input (unchecked = dry run: build and upload the `.vsix` only).
-  - job `build`: `scripts/verify-release.sh` (tag `vscode-vX.Y.Z` == `packages/vscode/package.json` version; `git merge-base --is-ancestor "$GITHUB_SHA" origin/main`; `VERSION` ≥ `minCliVersion` through `lib/semver.sh`; a dry run only warns about the CLI version; tested by `test/publish-vscode.bats`); `npm ci`; build + `npm run check`; `npm run package -w packages/vscode` → upload the `.vsix` artifact. Verify and package share one job (one checkout and `npm ci`); the `.vsix` is still built once.
+  - job `build`: `scripts/verify-package-release.sh vscode` (moved from `packages/vscode/scripts/verify-release.sh` and shared with the MCP workflow in PR 5; tag `vscode-vX.Y.Z` == `packages/vscode/package.json` version; `git merge-base --is-ancestor "$GITHUB_SHA" origin/main`; `VERSION` ≥ `minCliVersion` through `lib/semver.sh`; a dry run only warns about the CLI version; tested by `test/publish-vscode.bats`); `npm ci`; build + `npm run check`; `npm run package -w packages/vscode` → upload the `.vsix` artifact. Verify and package share one job (one checkout and `npm ci`); the `.vsix` is still built once.
   - job `publish` (only for a tag push or `publish: true` on a tag; GitHub Environment `marketplaces`, holds secrets; `contents: write`): GitHub release `vscode-vX.Y.Z` with the `.vsix` (`--latest=false`, so the CLI release stays the latest), `vsce publish --packagePath <vsix> --skip-duplicate` with `VSCE_PAT`, then `ovsx publish <vsix> --skip-duplicate` with `OVSX_PAT` even if the Marketplace step failed. `vsce` and `ovsx` are dev dependencies of `packages/vscode`, pinned by `package-lock.json`. A missing secret fails its step naming it.
   - Secrets are documented (README "Releases"), not created: `VSCE_PAT` (Azure DevOps PAT with Marketplace *Manage* scope for the publisher), `OVSX_PAT` (Open VSX access token for the namespace).
 
@@ -239,11 +239,15 @@ packages/vscode/
 
 ```
 packages/mcp/
-  package.json               # name (proposed) @codibre/gitflow-toolkit-mcp, bin: gitflow-mcp, gitflowToolkit.minCliVersion
-  src/server.ts              # createServer({ client, roots }) → McpServer with 5 tools
+  package.json               # @codibre/gitflow-toolkit-mcp, bin: gitflow-toolkit-mcp, gitflowToolkit.minCliVersion
+  esbuild.mjs                # src/bin.ts → dist/bin.cjs (CJS, shebang, everything bundled)
+  src/server.ts              # createServer({ gitflow, roots, version }) → McpServer with 5 tools
   src/tools.ts               # tool definitions: schema, annotations, handler
+  src/summaries.ts           # one-line text per result
   src/roots.ts               # repository resolution inside roots (MCP-04)
-  src/bin.ts                 # argv (--root, --cli), StdioServerTransport
+  src/options.ts             # argv (--root, --cli, --bash), GITFLOW_CLI, bundled CLI lookup
+  src/bin.ts                 # entry point: StdioServerTransport, logs on stderr
+  scripts/check-pack.mjs     # npm tarball allowlist; server and bundled CLI run
   test/*.test.ts
 ```
 
@@ -260,17 +264,17 @@ packages/mcp/
 
   `destructiveHint: true` is deliberately conservative: pushes and pull requests are visible to others and not undoable from the tool, so hosts that honour the hint ask the user first. Annotations are hints; the server does not implement its own confirmation.
 - **Result**: `structuredContent` = CLI `result`; `content` = one text line (e.g. "Created release/1.5.0 (1.5.0) and pushed to origin."); CLI failure → `isError: true` with message and exit code (MCP-05).
-- **Packaging**: esbuild bundles `src/bin.ts` + the private client into `dist/bin.js` (shebang `#!/usr/bin/env node`); runtime deps `@modelcontextprotocol/sdk` and `zod` stay as `dependencies`. The npm package does **not** contain the CLI (AD-003 kept for the CLI); it resolves `--cli` → `GITFLOW_CLI` → `PATH` (MCP-06).
-- **Publishing**: `.github/workflows/publish-mcp.yml` on `mcp-v*` tags, same verify steps as the extension, `npm publish --access public --provenance` with `NPM_TOKEN` (or npm trusted publishing via OIDC — to verify availability for the org).
-- **VS Code registration** (MCP-07): `packages/vscode/src/mcp.ts`, called from `activate` when `typeof vscode.lm?.registerMcpServerDefinitionProvider === 'function'`:
+- **Packaging** (as built): esbuild bundles `src/bin.ts`, the private client, `@modelcontextprotocol/sdk` and `zod` into one CommonJS `dist/bin.cjs` (shebang `#!/usr/bin/env node`, about 1.6 MB, 300 KB packed); the SDK and zod are dev dependencies, so the package has no runtime dependencies and `npx` installs one package. Like the extension (AD-016), `npm pack` copies the CLI of the commit into `cli/` (`copy-cli.mjs`; npm keeps the executable bits), and the server resolves `--cli` → `GITFLOW_CLI` → bundled `cli/bin/gitflow` → `PATH` (MCP-06, AD-017). This replaces the earlier plan of a package without the CLI: `npx -y @codibre/gitflow-toolkit-mcp` then works with only `git` and `bash`, and the publish workflow can enforce `minCliVersion` as for the extension. The bin is `gitflow-toolkit-mcp` (named after the package, the one `npx` picks). `--version` and `minCliVersion` come from `package.json` through esbuild `define`. `npm run package -w packages/mcp` = `npm pack` (its `prepack` builds the client and the bundle, then copies the CLI) + `check-pack.mjs`.
+- **Publishing** (as built): `.github/workflows/publish-mcp.yml` on `mcp-v*` tags (and `workflow_dispatch` dry runs), job `build` = `scripts/verify-package-release.sh mcp` (the extension's checks, shared) + `npm ci` + build/check + `npm run package -w packages/mcp` + `npm publish <tarball> --dry-run` + artifact; job `publish` (Environment `npm`, `id-token: write`) runs `npm publish <tarball> --access public --provenance` with `NPM_TOKEN` and attaches the tarball to a GitHub release `mcp-vX.Y.Z` (`--latest=false`). npm trusted publishing (OIDC, no token) is a later option once the package exists.
+- **VS Code registration** (MCP-07): `packages/vscode/src/mcp.ts`, called from `activate`; it registers only when `vscode.lm.registerMcpServerDefinitionProvider` and `vscode.McpStdioServerDefinition` are functions (both added in VS Code 1.101: absent from `@types/vscode` 1.100.0, present in 1.101.0), otherwise it logs one line. `engines.vscode` stays `^1.85.0`:
   - `contributes.mcpServerDefinitionProviders: [{ "id": "gitflow-toolkit.mcp", "label": "Gitflow" }]`
-  - provider returns one `new vscode.McpStdioServerDefinition(label, command, args, env, version)` with `command = process.execPath`, `env.ELECTRON_RUN_AS_NODE = "1"`, `args = [<extensionPath>/dist/mcp.js, '--cli', <bundled cli>, '--root', <repo>...]`; fires its change event when repositories change.
-  - Running the bundled server with the editor's own executable avoids requiring Node on the user's machine; `ELECTRON_RUN_AS_NODE` with `process.execPath` in VS Code and Cursor is to verify. Fallback: `node` from `PATH`.
-  - `@types/vscode` must stay at the `engines.vscode` minimum (vsce rejects a higher one — to verify), so the MCP API types come from a local `src/types/vscode-mcp.d.ts` shim used only behind the runtime check.
+  - provider returns one `new vscode.McpStdioServerDefinition(label, command, args, env, version)` with `command = process.execPath`, `env.ELECTRON_RUN_AS_NODE = "1"`, `args = [<extensionPath>/dist/mcp.js, '--cli', <gitflow.cliPath or bundled cli>, ['--bash', <gitflow.bashPath>], '--root', <repo>...]`, `version` = extension version; no server while the workspace has no repository; fires its change event when repositories or `gitflow.cliPath`/`gitflow.bashPath` change. `dist/mcp.js` is the MCP package's bundle, built by `packages/mcp/esbuild.mjs --outfile` from the extension's `esbuild.mjs`, and listed in `files`/`check-vsix.mjs`.
+  - Running the bundled server with the editor's own executable avoids requiring Node on the user's machine; verified in VS Code 1.149.0 (extension host test and installed `.vsix`). No `node` fallback was needed. Cursor is still to verify.
+  - `@types/vscode` stays at the `engines.vscode` minimum (`~1.85.0`), so `mcp.ts` declares the few MCP API types it uses itself (mirroring `@types/vscode` 1.101) and reaches the API only through the runtime check; no ambient `.d.ts` shim.
 - **Docs**: `packages/mcp/README.md` with:
   - Cursor: `.cursor/mcp.json` → `{ "mcpServers": { "gitflow": { "command": "npx", "args": ["-y", "@codibre/gitflow-toolkit-mcp"] } } }`
   - Claude Code: `claude mcp add gitflow -- npx -y @codibre/gitflow-toolkit-mcp`, or a project `.mcp.json` with the same `mcpServers` shape
-  - VS Code: automatic through the extension, or `.vscode/mcp.json` (`servers` key — to verify)
+  - VS Code: automatic through the extension, or `.vscode/mcp.json` (`servers` key, `type: "stdio"`; checked against the VS Code docs, which now also accept a workspace `.mcp.json` with `mcpServers`). Claude Code syntax checked against its docs; the Cursor snippet follows Cursor's `mcpServers` format and is still to try in Cursor.
 
 ---
 
@@ -396,7 +400,7 @@ Example (`gitflow finish --json` without `gh`):
 | Extension tests | vitest for logic behind ports + a small `@vscode/test-electron` smoke suite under `xvfb-run` | Ports keep most tests fast and editor-free; the smoke suite catches manifest/contribution errors mocks cannot |
 | Bundler | esbuild (extension → CJS, `vscode` external; MCP bin → ESM/CJS single file) | Standard for VS Code extensions; enables `vsce --no-dependencies` |
 | Client distribution | Private workspace package, bundled into consumers | No third-party consumers yet; avoids a third publish pipeline |
-| MCP package contents | Server only; CLI resolved externally (VS Code registration passes the bundled one) | Keeps AD-003 (CLI distributed through git) for the CLI itself |
+| MCP package contents | Server bundled with its dependencies, plus a copy of the CLI of its commit (no `gitflow` bin) | `npx` works with only git and bash, as the extension does (AD-016/AD-017); AD-003 still holds for the CLI itself |
 | Annotations | Conservative `destructiveHint: true` for every pushing tool | Hosts confirm before effects visible to others |
 
 ---
@@ -407,13 +411,13 @@ Example (`gitflow finish --json` without `gh`):
 | --- | --- | --- | --- |
 | Windows bash resolution (Git for Windows layout, WSL `bash.exe` shadowing, path translation of `C:\…` script paths, CRLF checkouts of `bin/`/`lib/`) | Extension unusable on Windows | `bashPath` setting; explicit WSL exclusion; `.gitattributes` `eol=lf` for shell files in the bundled copy; `windows-latest` client tests against the real CLI | To verify |
 | Executable bit lost when the `.vsix` is installed | Adapters fail (`adapters/<name>` is executed directly by `adapter_run`) | `chmod` on activation; packaging test; installed-package host test removes the bits and checks activation restores them | Mitigated (VS Code's installer keeps the mode on Linux; Cursor/Open VSX installs and macOS to verify) |
-| Cursor support for `vscode.lm.registerMcpServerDefinitionProvider` | No automatic MCP registration in Cursor | Runtime feature detection; documented `.cursor/mcp.json` | To verify |
-| `ELECTRON_RUN_AS_NODE` + `process.execPath` to run the bundled MCP server | Server fails to start | Fallback to `node` on `PATH`; integration test in the VS Code host | To verify |
+| Cursor support for `vscode.lm.registerMcpServerDefinitionProvider` | No automatic MCP registration in Cursor | Runtime feature detection (skips and logs); documented `.cursor/mcp.json` | To verify (not tried in Cursor during D5) |
+| `ELECTRON_RUN_AS_NODE` + `process.execPath` to run the bundled MCP server | Server fails to start | Extension host test starts the defined server and calls `gitflow_status` | Mitigated (VS Code 1.149.0, also from the installed `.vsix`; Cursor to verify) |
 | Minimum VS Code engine vs Cursor's VS Code base | Extension not installable in Cursor | `engines.vscode` `^1.85.0`, host suite on 1.85.0 and stable; Cursor builds report VS Code 1.105+ | Mitigated (D3) |
 | Marketplace publisher / Open VSX namespace / npm scope ownership | Cannot publish under the intended IDs | Confirm owners before PR 4; secrets stored in a protected GitHub Environment | Open (organizational) |
 | `develop` reports the previous CLI version (e.g. 0.3.0) while already containing PR 1 | Client version check fails in development and CI | `minCliVersion` override option in tests/dev; packages only published from `main` after 0.4.0 | Mitigated by design |
-| Exact `@modelcontextprotocol/sdk` API (`registerTool`, structured output, in-memory transport) | Rework in PR 5 | Pin version; verify with Context7/docs at PR start | To verify |
-| `vsce` rejecting `@types/vscode` newer than `engines.vscode` | Packaging fails | Local type shim for newer APIs | To verify |
+| Exact `@modelcontextprotocol/sdk` API (`registerTool`, structured output, in-memory transport) | Rework in PR 5 | Pinned 1.32.2 exactly; API checked in its typings (see SDK usage) | Mitigated |
+| `vsce` rejecting `@types/vscode` newer than `engines.vscode` | Packaging fails | `@types/vscode` kept at `~1.85.0`; local MCP types in `mcp.ts` | Mitigated |
 | JSON escaping of raw bytes ≥ 0x80 that are not valid UTF-8 (e.g. Latin-1 branch names are impossible, but commit messages or remote URLs could be) | Client JSON parse error | Fields come from refs/URLs (ASCII in practice); test with UTF-8; document | Accepted |
 | Bash 3.2 subtleties (EXIT trap in subshells, `set -u` with empty arrays, `exec` fd juggling) | macOS-only JSON failures | bats on macOS `/bin/bash` (informative per AD-011; confirm green before release) | Mitigated by tests |
 
@@ -425,4 +429,4 @@ Example (`gitflow finish --json` without `gh`):
 - **AD-014**: npm workspaces under `packages/`; `.gitflow-toolkit` pins the toolkit's own adapter to `text`.
 - **AD-015**: Independent package versioning and prefixed tags (table above).
 - **AD-016**: The extension bundles the CLI of its own commit; PATH is the fallback.
-- **AD-017**: The MCP server is published to npm without the CLI (AD-003 still holds for the CLI).
+- **AD-017**: The MCP server is published to npm bundled with its dependencies and the CLI of its commit, without a `gitflow` command (AD-003 still holds for the CLI). Revised during D5: the first plan shipped it without the CLI.

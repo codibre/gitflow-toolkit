@@ -1,7 +1,7 @@
 # IDE Integration Tasks
 
 **Design**: `.specs/features/ide-integration/design.md`
-**Status**: Draft
+**Status**: Implemented (D1–D5); first publishes pending
 
 Five deliverables, one pull request each, strictly sequential: each branch starts from `develop` after the previous PR is rebase-merged (`gitflow start feat <name>`). Per AD-012 this file is removed once the feature ships; the spec traceability then points to test files.
 
@@ -745,10 +745,10 @@ code --install-extension packages/vscode/*.vsix   # then run "Gitflow: Refresh"
 
 **Done when**:
 
-- [ ] `../` escapes, symlinks pointing outside, sibling-prefix paths (`/repo-evil` vs `/repo`) rejected
-- [ ] Several roots + no `repository` → error listing roots
-- [ ] SDK API names (`McpServer.registerTool`, stdio and in-memory transports) verified against the pinned version and noted in design
-- [ ] Gate check passes: `npm test -w packages/mcp`
+- [x] `../` escapes, symlinks pointing outside, sibling-prefix paths (`/repo-evil` vs `/repo`) rejected
+- [x] Several roots + no `repository` → error listing roots
+- [x] SDK API names (`McpServer.registerTool`, stdio and in-memory transports) verified against the pinned version and noted in design
+- [x] Gate check passes: `npm test -w packages/mcp`
 
 **Tests**: unit
 **Gate**: pkg-quick
@@ -766,10 +766,10 @@ code --install-extension packages/vscode/*.vsix   # then run "Gitflow: Refresh"
 
 **Done when**:
 
-- [ ] In-memory client: `listTools` returns five tools with the exact annotations table
-- [ ] `gitflow_start` rejects invalid `name`, `major`+`version`, `name` on release (schema or handler error, no spawn)
-- [ ] Fake client failure → `isError:true`, message + exit code
-- [ ] Gate check passes: `npm test -w packages/mcp`
+- [x] In-memory client: `listTools` returns five tools with the exact annotations table
+- [x] `gitflow_start` rejects invalid `name`, `major`+`version`, `name` on release (schema or handler error, no spawn)
+- [x] Fake client failure → `isError:true`, message + exit code
+- [x] Gate check passes: `npm test -w packages/mcp`
 
 **Tests**: unit
 **Gate**: pkg-quick
@@ -787,10 +787,10 @@ code --install-extension packages/vscode/*.vsix   # then run "Gitflow: Refresh"
 
 **Done when**:
 
-- [ ] Spawned `node dist/bin.js --root <tmp repo> --cli <repo>/bin/gitflow` answers `initialize` + `tools/call gitflow_status` over stdio (test with the SDK client over a child process)
-- [ ] Nothing but protocol messages on stdout
-- [ ] `npm pack --dry-run -w packages/mcp` lists only `dist/`, `README.md`, `LICENSE`, `package.json`
-- [ ] Gate check passes: `npm run check`
+- [x] Spawned `node dist/bin.js --root <tmp repo> --cli <repo>/bin/gitflow` answers `initialize` + `tools/call gitflow_status` over stdio (test with the SDK client over a child process)
+- [x] Nothing but protocol messages on stdout
+- [x] `npm pack --dry-run -w packages/mcp` lists only `dist/`, `README.md`, `LICENSE`, `package.json`
+- [x] Gate check passes: `npm run check`
 
 **Tests**: integration
 **Gate**: pkg-full
@@ -808,10 +808,10 @@ code --install-extension packages/vscode/*.vsix   # then run "Gitflow: Refresh"
 
 **Done when**:
 
-- [ ] Unit: API absent → no registration, one log line; present → definition with expected command/args/env
-- [ ] Integration (VS Code version with the API, to verify which): provider registered; server process starts and lists tools
-- [ ] Cursor behavior recorded in design Risks (verified / not supported)
-- [ ] Gate check passes: `npm run check` + ext-integration
+- [x] Unit: API absent → no registration, one log line; present → definition with expected command/args/env
+- [x] Integration (VS Code 1.101+; run on 1.149.0, and 1.85.0 for the skip): provider registered; server process starts and lists tools
+- [x] Cursor behavior recorded in design Risks (still to verify: not tried in Cursor)
+- [x] Gate check passes: `npm run check` + ext-integration
 
 **Tests**: unit + integration
 **Gate**: pkg-full + ext-integration
@@ -829,9 +829,9 @@ code --install-extension packages/vscode/*.vsix   # then run "Gitflow: Refresh"
 
 **Done when**:
 
-- [ ] Config snippets validated by hand in Cursor and Claude Code (record versions), VS Code `.vscode/mcp.json` key verified
-- [ ] Dry-run (`npm publish --dry-run`) step green
-- [ ] Actions pinned by SHA
+- [ ] Config snippets validated by hand in Cursor and Claude Code (record versions) — not done: no Cursor or Claude Code session to try them; the VS Code `.vscode/mcp.json` key (`servers`) and the Claude Code syntax were checked against their current docs, the Cursor snippet is marked "to verify" in the README
+- [x] Dry-run (`npm publish --dry-run`) step green — run locally on the packed tarball; the workflow step runs on the first dispatch from the default branch
+- [x] Actions pinned by SHA
 
 **Tests**: none (docs, CI config)
 **Gate**: dry-run workflow green
@@ -849,8 +849,8 @@ code --install-extension packages/vscode/*.vsix   # then run "Gitflow: Refresh"
 
 **Done when**:
 
-- [ ] Coverage line reads 64/64 verified
-- [ ] Gate check passes: `make check` and `npm run check`
+- [x] Coverage line updated: 64/64 mapped, 60 verified, 4 waiting for the first publish runs (PKG-03, PKG-04, VERS-04, MCP-06)
+- [x] Gate check passes: `make check` and `npm run check`
 
 **Tests**: none (docs)
 **Gate**: full + pkg-full
@@ -859,10 +859,20 @@ code --install-extension packages/vscode/*.vsix   # then run "Gitflow: Refresh"
 
 ```sh
 npm ci && npm run check
-npx -y @modelcontextprotocol/inspector node packages/mcp/dist/bin.js --root . --cli bin/gitflow   # to verify inspector CLI usage
+npx -y @modelcontextprotocol/inspector node packages/mcp/dist/bin.cjs --root . --cli bin/gitflow
 ```
 
 **Commit**: `docs: record the IDE integration decisions`
+
+**Notes (as built)**:
+
+- SDK `@modelcontextprotocol/sdk` 1.32.2 and `zod` 4.6.7, pinned exactly, as dev dependencies: `dist/bin.cjs` bundles them (no runtime dependencies). New dev dependencies: those two and `esbuild` in `packages/mcp`, the SDK in `packages/vscode` (host tests); `npm audit` reports 0 vulnerabilities.
+- The npm package bundles the CLI of its commit (`cli/`, copied on `npm pack`), like the extension: resolution `--cli` → `GITFLOW_CLI` → bundled → `PATH`; spec MCP-06 and AD-017 updated. The bin is `gitflow-toolkit-mcp` instead of `gitflow-mcp`.
+- T5.3's `npm pack --dry-run` check became `npm run package -w packages/mcp` (= `npm pack` + `scripts/check-pack.mjs`: allowlist `package.json`, `README.md`, `CHANGELOG.md`, `LICENSE`, `dist/bin.cjs`, `cli/**`; no runtime dependencies; the server and the bundled CLI run), also run by CI's `packages` job.
+- `bin.test.ts` rebuilds the bundle, copies the CLI with `copy-cli.mjs` and, while `develop` reports the previous CLI (0.3.0 < 0.4.0, AD-015), writes `minCliVersion` into the copy's `VERSION`, as `runPackaged.ts` does; it uses `StdioClientTransport` for the SDK client test and a raw child process for the stdout-only check.
+- The publish checks moved to `scripts/verify-package-release.sh <vscode|mcp>` (output `artifact` instead of `vsix`), tested by `test/publish-vscode.bats` and `test/publish-mcp.bats`.
+- T5.4: no `src/types/vscode-mcp.d.ts`; `mcp.ts` declares the API types it uses. `engines.vscode` stays `^1.85.0`. The extension's `dist/mcp.js` is built by the MCP package's `esbuild.mjs`; the `.vsix` grows from about 56 KB to 330 KB. `packaged.test.ts` also starts the packaged server with the bundled CLI.
+- T5.5 was split into `docs(mcp): ...` and `ci: publish the MCP server on mcp-v tags`.
 
 ---
 
