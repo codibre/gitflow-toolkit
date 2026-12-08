@@ -51,6 +51,12 @@ See the [CLI documentation](https://github.com/codibre/gitflow-toolkit#usage) fo
 
 The bundled CLI wins over a `gitflow` on `PATH`, even a newer one, so the behavior does not depend on the machine. To use your own installation (for example a CLI checkout under development), set `gitflow.cliPath` to its `bin/gitflow`. The extension refuses a CLI older than the minimum it supports and tells you how to update it.
 
+## AI assistants (MCP)
+
+On VS Code 1.101 or later the extension also registers the gitflow [MCP server](https://github.com/codibre/gitflow-toolkit/tree/main/packages/mcp#readme) as **Gitflow**, so Copilot agent mode can read the gitflow status and run `start`, `finish`, `sync` and `tag` as tools (`gitflow_status`, `gitflow_start`, `gitflow_finish`, `gitflow_sync`, `gitflow_tag`). The server ships inside the extension and runs with the editor's own Node.js; it uses the same CLI as the extension (`gitflow.cliPath`, else the bundled one) and may only run in the repositories of the workspace. Manage it with `MCP: List Servers`. The tools that push or open pull requests are marked destructive, so the editor asks before running them.
+
+Older VS Code versions and editors without this API skip the registration (whether Cursor implements it is not verified yet) and log it in the Gitflow output channel: configure the server by hand there, as the [MCP server README](https://github.com/codibre/gitflow-toolkit/tree/main/packages/mcp#readme) shows.
+
 ## Settings
 
 | Setting | Default | Description |

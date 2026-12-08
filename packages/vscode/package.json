@@ -33,6 +33,7 @@
   "main": "./dist/extension.js",
   "files": [
     "dist/extension.js",
+    "dist/mcp.js",
     "cli/**",
     "media/**",
     "README.md",
@@ -193,7 +194,13 @@
           "markdownDescription": "Seconds a gitflow command may run before it is stopped. Status refreshes use at most 30 seconds."
         }
       }
-    }
+    },
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "gitflow-toolkit.mcp",
+        "label": "Gitflow"
+      }
+    ]
   },
   "scripts": {
     "build": "node esbuild.mjs",
@@ -206,6 +213,7 @@
   },
   "devDependencies": {
     "@codibre/gitflow-toolkit-client": "0.1.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@types/vscode": "~1.85.0",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",

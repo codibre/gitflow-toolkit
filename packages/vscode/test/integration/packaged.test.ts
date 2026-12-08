@@ -1,3 +1,5 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { strict as assert } from 'node:assert';
 import { realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -47,4 +49,35 @@ test('reads the status with the bundled CLI when gitflow is not on PATH and not 
   const cli = root?.children?.find((child) => child.label === 'gitflow CLI');
   assert.match(String(cli?.description), / \(bundled\)$/);
   assert.equal(realpathSync(String(cli?.tooltip)), realpathSync(path.join(extensionDir, 'cli/bin/gitflow')));
+});
+
+test('the packaged MCP server runs the bundled CLI', async () => {
+  const { api } = await extensionApi();
+  const definitions = api.mcpServerDefinitions();
+  if (definitions === undefined) {
+    return; // VS Code without the MCP API (before 1.101).
+  }
+  const [definition] = (await definitions) as { command: string; args: string[]; env: Record<string, string | number | null> }[];
+  assert.ok(definition);
+  assert.equal(definition.args[0], path.join(extensionDir, 'dist', 'mcp.js'));
+
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries({ ...process.env, ...definition.env })) {
+    if (typeof value === 'string') {
+      env[key] = value;
+    }
+  }
+  const client = new Client({ name: 'packaged-test', version: '1.0.0' });
+  await client.connect(new StdioClientTransport({ command: definition.command, args: definition.args, env, stderr: 'pipe' }));
+  try {
+    const result = (await client.callTool({ name: 'gitflow_status', arguments: {} })) as {
+      isError?: boolean;
+      content: { text?: string }[];
+      structuredContent?: { branch?: string };
+    };
+    assert.equal(result.isError, undefined, result.content[0]?.text);
+    assert.equal(result.structuredContent?.branch, 'main');
+  } finally {
+    await client.close();
+  }
 });

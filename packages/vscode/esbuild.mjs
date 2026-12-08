@@ -1,6 +1,10 @@
 // Bundles the extension (and, with --tests, the extension host suite) into
 // CommonJS for the VS Code extension host. `vscode` is provided by the host.
+// The MCP server the extension registers (dist/mcp.js) is the bundle of
+// packages/mcp, built by that package's own esbuild.mjs.
 import { build } from 'esbuild';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
 
 const common = {
   bundle: true,
@@ -18,6 +22,8 @@ await build({
   entryPoints: ['src/extension.ts'],
   outfile: 'dist/extension.js',
 });
+
+execFileSync(process.execPath, ['esbuild.mjs', '--outfile', path.resolve('dist/mcp.js')], { cwd: path.resolve('../mcp'), stdio: 'inherit' });
 
 if (process.argv.includes('--tests')) {
   await build({
