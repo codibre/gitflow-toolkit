@@ -224,16 +224,16 @@ packages/vscode/
 
 ### PR 4 — `feat/extension-packaging`
 
-- `packages/vscode/scripts/copy-cli.mjs` — copies `bin lib adapters VERSION LICENSE` from the repo root into `packages/vscode/cli/` (gitignored), the same list `make install` uses.
-- `src/bundledCli.ts` — resolves `<extensionPath>/cli/bin/gitflow`; on non-Windows `chmod 0755` for `bin/gitflow`, `adapters/node`, `adapters/python`, `adapters/text` if not executable (PKG-02; whether `.vsix` installation keeps the mode is to verify).
-- `.vscodeignore` / `files` allowlist: `dist/**`, `cli/**`, `media/**`, `README.md`, `CHANGELOG.md`, `LICENSE` (PKG-06). Packaging with `vsce package --no-dependencies` because esbuild already bundled everything.
-- `packages/vscode/README.md`, `CHANGELOG.md`, `media/icon.png`.
+- `packages/vscode/scripts/copy-cli.mjs` — copies `bin lib adapters VERSION LICENSE` from the repo root into `packages/vscode/cli/` (gitignored), the same list `make install` uses; refuses files with CRLF endings (bash cannot run them) and sets `0755` on `bin/gitflow` and the adapters. It runs in `vscode:prepublish` (after building the client and the extension), so every `vsce package`/`vsce publish` bundles the CLI of the checkout.
+- `src/bundledCli.ts` — resolves `<extensionPath>/cli/bin/gitflow` (undefined when the extension runs from source without a copy); on non-Windows `chmod` adds `0755` to `bin/gitflow` and every file of `adapters/` except the `*.js` helpers when not executable, logging what it changed or could not change (PKG-02). VS Code's installer keeps the mode recorded by `vsce` (verified on Linux with 1.85.0 and stable); the chmod covers other installers. `cliSource` tells `setting`/`bundled`/`path` apart for the Status view (`gitflow CLI: X.Y.Z (bundled)`, tooltip = path).
+- `files` allowlist in `package.json` (no `.vscodeignore`): `dist/extension.js`, `cli/**`, `media/**`, `README.md`, `CHANGELOG.md`, `LICENSE` (PKG-06; source maps stay out). Packaging with `vsce package --no-dependencies` because esbuild already bundled everything. `vsce` stores `README.md`/`CHANGELOG.md` as `readme.md`/`changelog.md` and `LICENSE` as `LICENSE.txt`.
+- `scripts/check-vsix.mjs` (run by `npm run package`): required entries, forbidden ones (`node_modules`, `src`, `test`, `*.ts`, `*.map`), and the bundled CLI extracted to a temp dir runs `--version` and reports the checkout's `VERSION`; `--min-cli` also enforces `minCliVersion`.
+- `packages/vscode/README.md`, `CHANGELOG.md`, `LICENSE` (copy of the root one; a unit test keeps them equal), `media/icon.png` (256×256, rendered from `media/gitflow.svg` by the dependency-free `scripts/render-icon.mjs`; `--check` is a unit test).
 - `.github/workflows/publish-vscode.yml` (PKG-03/04, VERS-04):
-  - `on: push: tags: ['vscode-v*']`
-  - job `verify`: tag `vscode-vX.Y.Z` == `packages/vscode/package.json` version; `git merge-base --is-ancestor "$GITHUB_SHA" origin/main`; `VERSION` ≥ `minCliVersion`; `npm ci`; package checks.
-  - job `package`: `npm run package -w packages/vscode` → upload `.vsix` artifact.
-  - job `publish` (GitHub Environment `marketplaces`, holds secrets): `npx @vscode/vsce publish --packagePath <vsix>` with `VSCE_PAT`; `npx ovsx publish <vsix>` with `OVSX_PAT`; `gh release create vscode-vX.Y.Z <vsix>`.
-  - Secrets are documented, not created: `VSCE_PAT` (Azure DevOps PAT with Marketplace *Manage* scope for the publisher), `OVSX_PAT` (Open VSX access token for the namespace).
+  - `on: push: tags: ['vscode-v*']` and `workflow_dispatch` with a `publish` input (unchecked = dry run: build and upload the `.vsix` only).
+  - job `build`: `scripts/verify-release.sh` (tag `vscode-vX.Y.Z` == `packages/vscode/package.json` version; `git merge-base --is-ancestor "$GITHUB_SHA" origin/main`; `VERSION` ≥ `minCliVersion` through `lib/semver.sh`; a dry run only warns about the CLI version; tested by `test/publish-vscode.bats`); `npm ci`; build + `npm run check`; `npm run package -w packages/vscode` → upload the `.vsix` artifact. Verify and package share one job (one checkout and `npm ci`); the `.vsix` is still built once.
+  - job `publish` (only for a tag push or `publish: true` on a tag; GitHub Environment `marketplaces`, holds secrets; `contents: write`): GitHub release `vscode-vX.Y.Z` with the `.vsix` (`--latest=false`, so the CLI release stays the latest), `vsce publish --packagePath <vsix> --skip-duplicate` with `VSCE_PAT`, then `ovsx publish <vsix> --skip-duplicate` with `OVSX_PAT` even if the Marketplace step failed. `vsce` and `ovsx` are dev dependencies of `packages/vscode`, pinned by `package-lock.json`. A missing secret fails its step naming it.
+  - Secrets are documented (README "Releases"), not created: `VSCE_PAT` (Azure DevOps PAT with Marketplace *Manage* scope for the publisher), `OVSX_PAT` (Open VSX access token for the namespace).
 
 ### PR 5 — `feat/mcp-server`
 
@@ -406,7 +406,7 @@ Example (`gitflow finish --json` without `gh`):
 | Risk | Impact | Mitigation | Status |
 | --- | --- | --- | --- |
 | Windows bash resolution (Git for Windows layout, WSL `bash.exe` shadowing, path translation of `C:\…` script paths, CRLF checkouts of `bin/`/`lib/`) | Extension unusable on Windows | `bashPath` setting; explicit WSL exclusion; `.gitattributes` `eol=lf` for shell files in the bundled copy; `windows-latest` client tests against the real CLI | To verify |
-| Executable bit lost when the `.vsix` is installed | Adapters fail (`adapters/<name>` is executed directly by `adapter_run`) | `chmod` on activation; packaging test | To verify |
+| Executable bit lost when the `.vsix` is installed | Adapters fail (`adapters/<name>` is executed directly by `adapter_run`) | `chmod` on activation; packaging test; installed-package host test removes the bits and checks activation restores them | Mitigated (VS Code's installer keeps the mode on Linux; Cursor/Open VSX installs and macOS to verify) |
 | Cursor support for `vscode.lm.registerMcpServerDefinitionProvider` | No automatic MCP registration in Cursor | Runtime feature detection; documented `.cursor/mcp.json` | To verify |
 | `ELECTRON_RUN_AS_NODE` + `process.execPath` to run the bundled MCP server | Server fails to start | Fallback to `node` on `PATH`; integration test in the VS Code host | To verify |
 | Minimum VS Code engine vs Cursor's VS Code base | Extension not installable in Cursor | `engines.vscode` `^1.85.0`, host suite on 1.85.0 and stable; Cursor builds report VS Code 1.105+ | Mitigated (D3) |

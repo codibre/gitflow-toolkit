@@ -23,6 +23,7 @@ Gates for the TypeScript packages are added to `.specs/codebase/TESTING.md` by T
 | pkg-quick | `npm test -w packages/<pkg>` |
 | pkg-full | `npm run check` (= lint + typecheck + unit tests of every workspace) |
 | ext-integration | `xvfb-run -a npm run test:integration -w packages/vscode` (Linux; plain on macOS/Windows) |
+| ext-package (added by D4) | `npm run package -w packages/vscode && xvfb-run -a npm run test:package -w packages/vscode` |
 
 Baseline: 298 bats tests. "No silent deletions" = the bats count never drops below the previous task's count.
 
@@ -639,16 +640,16 @@ xvfb-run -a npm run test:integration -w packages/vscode
 
 #### T4.1: Bundle the CLI into the package
 
-**What**: `scripts/copy-cli.mjs` (copies `bin lib adapters VERSION LICENSE`), `.vscodeignore`/`files` allowlist, `package` script (`vsce package --no-dependencies`), packaging test inspecting the `.vsix`.
-**Where**: `packages/vscode/scripts/copy-cli.mjs`, `packages/vscode/.vscodeignore`, `packages/vscode/package.json`, `packages/vscode/test/unit/packaging.test.ts`
+**What**: `scripts/copy-cli.mjs` (copies `bin lib adapters VERSION LICENSE`), `files` allowlist, `package` script (`vsce package --no-dependencies`), `.vsix` check (`scripts/check-vsix.mjs`, run by `npm run package`) and packaging unit tests.
+**Where**: `packages/vscode/scripts/{copy-cli,check-vsix}.mjs`, `packages/vscode/package.json`, `packages/vscode/LICENSE`, `packages/vscode/test/unit/packaging.test.ts`
 **Depends on**: T3.9 (D3 merged)
 **Requirement**: PKG-01, PKG-06
 
 **Done when**:
 
-- [ ] `.vsix` contains `extension/cli/bin/gitflow`, `extension/cli/lib/**`, `extension/cli/adapters/**`, `extension/cli/VERSION`, `extension/dist/extension.js`; no `node_modules`, `src`, `test`, `*.ts`
-- [ ] Bundled shell files have LF endings regardless of checkout (`.gitattributes` or copy-time check)
-- [ ] Gate check passes: `npm run package -w packages/vscode` and `npm test -w packages/vscode`
+- [x] `.vsix` contains `extension/cli/bin/gitflow`, `extension/cli/lib/**`, `extension/cli/adapters/**`, `extension/cli/VERSION`, `extension/dist/extension.js`; no `node_modules`, `src`, `test`, `*.ts`
+- [x] Bundled shell files have LF endings regardless of checkout (`.gitattributes` or copy-time check)
+- [x] Gate check passes: `npm run package -w packages/vscode` and `npm test -w packages/vscode`
 
 **Tests**: unit
 **Gate**: pkg-quick
@@ -666,9 +667,9 @@ xvfb-run -a npm run test:integration -w packages/vscode
 
 **Done when**:
 
-- [ ] Mode 0644 files become 0755 on activation (unit, temp dir)
-- [ ] Integration: installed `.vsix` with an empty `PATH` for `gitflow` runs `status` via the bundled CLI
-- [ ] Gate check passes: `npm run check` + ext-integration
+- [x] Mode 0644 files become 0755 on activation (unit, temp dir)
+- [x] Integration: installed `.vsix` with an empty `PATH` for `gitflow` runs `status` via the bundled CLI
+- [x] Gate check passes: `npm run check` + ext-integration
 
 **Tests**: unit + integration
 **Gate**: pkg-full + ext-integration
@@ -686,8 +687,8 @@ xvfb-run -a npm run test:integration -w packages/vscode
 
 **Done when**:
 
-- [ ] `vsce package` emits no README/LICENSE/repository warnings
-- [ ] Root README links to the extension README
+- [x] `vsce package` emits no README/LICENSE/repository warnings
+- [x] Root README links to the extension README
 
 **Tests**: none (docs)
 **Gate**: build (`npm run package -w packages/vscode`)
@@ -705,10 +706,10 @@ xvfb-run -a npm run test:integration -w packages/vscode
 
 **Done when**:
 
-- [ ] `workflow_dispatch` dry-run input (`publish: false`) builds and uploads the artifact without publishing
-- [ ] Tag/version mismatch, commit not on `main`, `VERSION < minCliVersion` each fail `verify` (tested with `act` or a scratch tag on a fork — record which)
-- [ ] Missing secret → step fails naming it
-- [ ] Actions pinned by SHA like existing workflows
+- [ ] `workflow_dispatch` dry-run input (`publish: false`) builds and uploads the artifact without publishing — to run once the workflow is on the default branch (GitHub only offers "Run workflow" for workflows there); the same steps run in CI (`Package the extension`)
+- [x] Tag/version mismatch, commit not on `main`, `VERSION < minCliVersion` each fail `verify` — tested with bats (`test/publish-vscode.bats`) against `scripts/verify-release.sh`, the script the workflow runs, in temporary repositories; neither `act` nor a fork was used
+- [x] Missing secret → step fails naming it
+- [x] Actions pinned by SHA like existing workflows
 
 **Tests**: none (CI config; the dry-run is the check)
 **Gate**: dry-run workflow green
@@ -722,6 +723,14 @@ code --install-extension packages/vscode/*.vsix   # then run "Gitflow: Refresh"
 ```
 
 **Commit**: `ci: publish the VS Code extension on vscode-v tags`
+
+**Notes (as built)**:
+
+- `npm run package -w packages/vscode` = `vscode:prepublish` (build the client and the extension, `copy-cli.mjs`) + `vsce package --no-dependencies` + `check-vsix.mjs`. The `.vsix` (about 56 KB, 30 files) holds `dist/extension.js`, `cli/{bin,lib,adapters,VERSION,LICENSE}`, `media/`, `readme.md`, `changelog.md`, `LICENSE.txt` and `package.json`. CI's `packages` job packages it and runs the installed-package host test (`npm run test:package`) on every pull request.
+- The installed-package host test (`test/integration/runPackaged.ts`) installs the `.vsix` with the downloaded VS Code's `--install-extension`, removes the executable bits, removes every `PATH` directory holding a `gitflow`, and loads the installed directory as the extension under test. While `develop` still reports the previous CLI (0.3.0 < `minCliVersion` 0.4.0, AD-015) it writes `minCliVersion` into the installed copy's `cli/VERSION`, standing in for a release checkout; `check-vsix.mjs` (without `--min-cli`) and `verify-release.sh` (dry run) only warn in that case.
+- The publish workflow has two jobs (`build` = verify + package, `publish`) instead of three; the verify logic lives in `packages/vscode/scripts/verify-release.sh` so bats can test it (shellcheck'd by `make lint`; `test/publish-vscode.bats` also checks that `release.yml` and `ci.yml` have no tag triggers).
+- New dev dependencies of `packages/vscode`: `@vscode/vsce` 4 (packaging and publishing), `ovsx` 1 (publishing), `yauzl` 3 (reading the `.vsix` in `check-vsix.mjs`; already a `vsce` dependency). The root `overrides` lift `vsce`'s `minimatch` to 11 (10.x has open advisories); `npm audit` reports 0 vulnerabilities.
+- The status tree shows where the CLI comes from (`bundled`, `setting` or `path`) next to its version.
 
 ---
 

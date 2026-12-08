@@ -1,7 +1,7 @@
 # State
 
 **Last Updated:** 2026-12-08
-**Current Work:** ide-integration D2 (`feat/ts-client`): npm workspaces and the TypeScript client (`packages/client`) implemented; next D3 (`feat/vscode-extension`).
+**Current Work:** ide-integration D4 (`feat/extension-packaging`): the extension bundles the CLI, packages to a `.vsix` and has a publish workflow (`vscode-v*` tags); first publish waits for CLI 0.4.0 on `main`, the `codibre` Marketplace publisher and Open VSX namespace, and the `VSCE_PAT`/`OVSX_PAT` secrets. Next D5 (`feat/mcp-server`).
 
 ---
 
@@ -111,6 +111,13 @@
 **Reason:** An extension fix must not force a CLI release and vice versa.
 **Trade-off:** A release that carries only package changes still bumps the CLI minor; package tags are pushed by hand (tags pushed with `GITHUB_TOKEN` do not start workflows).
 **Impact:** The resolver and `install.sh` ignore package tags (regression tests); `develop` reports the previous CLI version, so development builds and tests override `minCliVersion`.
+
+### AD-016: The extension bundles the CLI of its own commit (2026-12-08)
+
+**Decision:** `vsce package` copies `bin lib adapters VERSION LICENSE` of the checkout into the `.vsix` (`packages/vscode/cli/`); the extension runs it unless `gitflow.cliPath` is set, and falls back to `gitflow` on `PATH` only when there is no bundled copy. Activation restores the executable bits of the command and the adapters. The publish workflow (`vscode-v*` tags on `main`) refuses a bundled CLI older than `minCliVersion`.
+**Reason:** Users install one thing from the Marketplace or Open VSX and get a CLI that matches the extension; behavior does not depend on what is on the machine.
+**Trade-off:** A CLI fix reaches extension users only with a new extension release; a newer CLI on `PATH` is ignored unless configured.
+**Impact:** `copy-cli.mjs`, `check-vsix.mjs`, `bundledCli.ts`, `publish-vscode.yml` with `scripts/verify-release.sh`; secrets `VSCE_PAT`/`OVSX_PAT` in the `marketplaces` environment.
 
 ---
 
