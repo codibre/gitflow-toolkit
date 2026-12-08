@@ -1,0 +1,131 @@
+name: publish-vscode
+
+# Publishes the VS Code / Cursor extension (packages/vscode) when a
+# maintainer pushes a vscode-vX.Y.Z tag on a main commit: the .vsix is built
+# once, with the CLI of the tagged commit bundled, and that same file goes to
+# the Visual Studio Marketplace, Open VSX and a GitHub release.
+#
+# Run it by hand (workflow_dispatch) with publish unchecked for a dry run:
+# it builds the .vsix and uploads it as a workflow artifact only.
+#
+# Secrets, in the protected GitHub Environment "marketplaces":
+#   VSCE_PAT  Azure DevOps personal access token with the Marketplace
+#             "Manage" scope for the codibre publisher
+#   OVSX_PAT  Open VSX access token of a member of the codibre namespace
+on:
+  push:
+    tags: ["vscode-v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to the marketplaces (run on a vscode-vX.Y.Z tag); unchecked builds the .vsix only
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-vscode-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      publish: ${{ steps.verify.outputs.publish }}
+      version: ${{ steps.verify.outputs.version }}
+      vsix: ${{ steps.verify.outputs.vsix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # to check that the tagged commit is on main
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Verify the tag, the branch and the bundled CLI version
+        id: verify
+        env:
+          PUBLISH_INPUT: ${{ inputs.publish }}
+        run: packages/vscode/scripts/verify-release.sh
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build, lint, type-check and test
+        run: |
+          npm run build
+          npm run check
+
+      - name: Package the extension
+        run: npm run package -w packages/vscode
+
+      - name: Upload the .vsix
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vsix
+          path: packages/vscode/${{ steps.verify.outputs.vsix }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: marketplaces
+    permissions:
+      contents: write # create the GitHub release
+    env:
+      VSIX: ${{ needs.build.outputs.vsix }}
+      TAG: vscode-v${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: lts/*
+          cache: npm
+
+      # vsce and ovsx at the versions of package-lock.json.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download the .vsix
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vsix
+
+      - name: Attach the .vsix to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$VSIX" --clobber
+          else
+            gh release create "$TAG" "$VSIX" --verify-tag --latest=false \
+              --title "Gitflow Toolkit for VS Code ${TAG#vscode-v}" \
+              --notes "VS Code / Cursor extension. Changes: packages/vscode/CHANGELOG.md. Install from the Visual Studio Marketplace or Open VSX (codibre.gitflow-toolkit), or with Extensions: Install from VSIX."
+          fi
+
+      - name: Publish to the Visual Studio Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          [ -n "$VSCE_PAT" ] || { echo "::error::secret VSCE_PAT is not set in the marketplaces environment"; exit 1; }
+          npx --no-install vsce publish --packagePath "$VSIX" --skip-duplicate
+
+      # Runs even when the Marketplace step failed: the two are independent.
+      - name: Publish to Open VSX
+        if: success() || failure()
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          [ -n "$OVSX_PAT" ] || { echo "::error::secret OVSX_PAT is not set in the marketplaces environment"; exit 1; }
+          npx --no-install ovsx publish "$VSIX" --skip-duplicate
