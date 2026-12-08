@@ -62,3 +62,38 @@ jobs:
         env:
           GITFLOW_TEST_BASH: ${{ matrix.test_bash }}
         run: make test
+
+  packages:
+    name: packages (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    # Windows (Git for Windows bash) is informative until it has proven stable.
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Show tool versions
+        shell: bash
+        run: |
+          node --version
+          npm --version
+          bash --version | head -1
+          git --version
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Lint, type-check and test
+        run: npm run check
