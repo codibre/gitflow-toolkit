@@ -223,6 +223,8 @@ Compatibility: within `schemaVersion` 1, fields may be added but are never remov
 
 The **Gitflow Toolkit** extension for VS Code and Cursor (`codibre.gitflow-toolkit`, on the Visual Studio Marketplace and Open VSX) runs these commands from the editor: a Status view with the branch, version and next versions of each repository, an Actions view, a status bar item and palette commands, with confirmation before anything is pushed. It bundles the CLI, so it needs only `git` and `bash`; it is a front end for `--json`, and every flow rule stays in the CLI. See [packages/vscode/README.md](packages/vscode/README.md).
 
+For AI assistants, the **MCP server** [`@codibre/gitflow-toolkit-mcp`](packages/mcp/README.md) exposes `gitflow_status`, `gitflow_start`, `gitflow_finish`, `gitflow_sync` and `gitflow_tag` as MCP tools (`npx -y @codibre/gitflow-toolkit-mcp`), restricted to the folders it is given, with the tools that push marked as destructive. The extension registers it automatically on VS Code 1.101 or later; [packages/mcp/README.md](packages/mcp/README.md) shows the configuration for Cursor, Claude Code and VS Code without the extension.
+
 ## Configuration
 
 An optional `.gitflow-toolkit` file at the repository root overrides the defaults:
@@ -325,9 +327,10 @@ Notes:
 - Write tests first (TDD: red, green, refactor).
 - Use [Conventional Commits](https://www.conventionalcommits.org/).
 - Start from `develop` (`gitflow start feat <name>`) and open the pull request into `develop`; it is merged with rebase.
-- The TypeScript packages under `packages/` (npm workspaces; `packages/client` runs the CLI for the editor integrations, `packages/vscode` is the VS Code / Cursor extension) need Node.js 22.12 or later: run `npm ci && npm run build && npm run check` (lint, type-check and [vitest](https://vitest.dev) tests). The CLI itself never needs Node.js.
+- The TypeScript packages under `packages/` (npm workspaces; `packages/client` runs the CLI for the editor integrations, `packages/vscode` is the VS Code / Cursor extension, `packages/mcp` the MCP server) need Node.js 22.12 or later: run `npm ci && npm run build && npm run check` (lint, type-check and [vitest](https://vitest.dev) tests). The CLI itself never needs Node.js.
 - The extension's editor-host tests download VS Code and need a display: `xvfb-run -a npm run test:integration -w packages/vscode` on Linux. To try the extension from source, build and press F5 ("Run Extension") with `gitflow` on `PATH` or `gitflow.cliPath` set to this checkout's `bin/gitflow`.
 - `npm run package -w packages/vscode` builds the `.vsix` with this checkout's CLI bundled (`scripts/copy-cli.mjs`) and checks its contents (`scripts/check-vsix.mjs`); `xvfb-run -a npm run test:package -w packages/vscode` then installs it in VS Code and runs it without `gitflow` on `PATH`. The marketplace icon `media/icon.png` is rendered from `media/gitflow.svg` by `node packages/vscode/scripts/render-icon.mjs`.
+- `npm run package -w packages/mcp` builds the MCP server's npm tarball (the bundled `dist/bin.cjs` and this checkout's CLI) and checks it (`packages/mcp/scripts/check-pack.mjs`).
 
 ## Releases
 
@@ -350,6 +353,14 @@ The publish job runs in the GitHub Environment `marketplaces` (Settings → Envi
 | `OVSX_PAT` | Open VSX access token of an account that owns or is a member of the `codibre` namespace (create it with `npx ovsx create-namespace codibre` once, after signing the Eclipse publisher agreement) |
 
 A missing secret fails its step with a message naming it; the other marketplace is still attempted.
+
+Publishing the MCP server ([publish-mcp.yml](.github/workflows/publish-mcp.yml)) follows the same steps with `packages/mcp/package.json`, `packages/mcp/CHANGELOG.md` and `mcp-vX.Y.Z` tags: the workflow runs the same checks, builds the npm tarball once (`npm run package -w packages/mcp`: the bundled server and this commit's CLI), runs `npm publish --dry-run`, then publishes that tarball to npm with provenance (`npm publish --access public --provenance`) and attaches it to a GitHub release `mcp-vX.Y.Z` (not marked as latest). A manual run with `publish` unchecked is a dry run. The publish job runs in the GitHub Environment `npm` (restrict it to `mcp-v*` tags and add required reviewers), which holds one secret:
+
+| Secret | What |
+| --- | --- |
+| `NPM_TOKEN` | npm granular access token with read and write access to `@codibre/gitflow-toolkit-mcp` (or the `@codibre` scope), from an account that may publish to the `codibre` npm organization; the first publish of a new package needs a token allowed to create packages in the scope |
+
+A missing `NPM_TOKEN` fails the publish step naming it.
 
 ## License
 
