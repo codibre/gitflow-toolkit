@@ -112,7 +112,9 @@ Integrations (editor extensions, scripts, AI assistants) never parse human text 
 
 ## Distribution
 
-Git only for now: `install.sh` clones a release tag into the user's home and links `gitflow` into `~/.local/bin`; `make install` copies a checkout under `PREFIX` (default `/usr/local`); projects may also pin it as a submodule. Package-manager distribution (e.g. a Homebrew tap) may come later.
+The CLI is distributed through git only: `install.sh` clones a release tag into the user's home and links `gitflow` into `~/.local/bin`; `make install` copies a checkout under `PREFIX` (default `/usr/local`); projects may also pin it as a submodule. Package-manager distribution of the CLI (e.g. a Homebrew tap) may come later.
+
+The editor integrations under `packages/` are published separately and each carries a copy of the CLI of the commit it is built from, so their users need only `git` and `bash`: the VS Code / Cursor extension (`.vsix` on the Visual Studio Marketplace and Open VSX, `vscode-vX.Y.Z` tags) and the MCP server (`@codibre/gitflow-toolkit-mcp` on npm, `mcp-vX.Y.Z` tags). Neither installs a `gitflow` command; the CLI itself stays git-only.
 
 ## Quality
 

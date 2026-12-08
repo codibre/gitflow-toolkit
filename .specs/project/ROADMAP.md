@@ -18,13 +18,13 @@ The CLI stays the single source of truth; every integration spawns `gitflow --js
 
 | Deliverable | Branch | Spec | Status |
 | --- | --- | --- | --- |
-| `gitflow status` and `--json` on every command (CLI `0.4.0`) | `feat/cli-json-output` | [features/ide-integration/spec.md](../features/ide-integration/spec.md) (JSON, STAT, HINT) | Planned |
-| TypeScript client and npm workspaces (`packages/client`) | `feat/ts-client` | same (CLIENT, WS, VERS) | Planned |
-| VS Code / Cursor extension (`packages/vscode`) | `feat/vscode-extension` | same (EXT) | Planned |
-| Extension packaging with bundled CLI; Marketplace and Open VSX publishing | `feat/extension-packaging` | same (PKG, VERS-04) | Planned |
-| MCP server (`packages/mcp`), npm package, registration from the extension | `feat/mcp-server` | same (MCP) | Planned |
+| `gitflow status` and `--json` on every command (CLI `0.4.0`) | `feat/cli-json-output` | [features/ide-integration/spec.md](../features/ide-integration/spec.md) (JSON, STAT, HINT) | Implemented |
+| TypeScript client and npm workspaces (`packages/client`) | `feat/ts-client` | same (CLIENT, WS, VERS) | Implemented |
+| VS Code / Cursor extension (`packages/vscode`) | `feat/vscode-extension` | same (EXT) | Implemented |
+| Extension packaging with bundled CLI; Marketplace and Open VSX publishing | `feat/extension-packaging` | same (PKG, VERS-04) | Implemented |
+| MCP server (`packages/mcp`), npm package, registration from the extension | `feat/mcp-server` | same (MCP) | Implemented |
 
-Deliverables are sequential (each builds on the previous) and ship as a stack of pull requests. The stack ends with `chore/github-release`: the `release` workflow also publishes the GitHub Release for each tag and backfills the missing ones ([features/github-release/spec.md](../features/github-release/spec.md)). Packages are versioned independently of the CLI (`vscode-vX.Y.Z`, `mcp-vX.Y.Z` tags); see the design's versioning section.
+Deliverables are sequential (each builds on the previous) and ship as a stack of pull requests. All five are implemented; the first package publishes wait for CLI `0.4.0` on `main`, the `codibre` publisher/namespace/npm organization and the publish secrets. The stack ends with `chore/github-release`: the `release` workflow also publishes the GitHub Release for each tag and backfills the missing ones ([features/github-release/spec.md](../features/github-release/spec.md)). Packages are versioned independently of the CLI (`vscode-vX.Y.Z`, `mcp-vX.Y.Z` tags); see the design's versioning section.
 
 ## Later (not committed)
 

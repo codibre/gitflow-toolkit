@@ -1,7 +1,7 @@
 # State
 
 **Last Updated:** 2026-12-08
-**Current Work:** ide-integration D4 (`feat/extension-packaging`): the extension bundles the CLI, packages to a `.vsix` and has a publish workflow (`vscode-v*` tags); first publish waits for CLI 0.4.0 on `main`, the `codibre` Marketplace publisher and Open VSX namespace, and the `VSCE_PAT`/`OVSX_PAT` secrets. Next D5 (`feat/mcp-server`).
+**Current Work:** ide-integration implemented (D1–D5): D5 (`feat/mcp-server`) adds the MCP server (`packages/mcp`, `@codibre/gitflow-toolkit-mcp`, `mcp-v*` publish workflow) and its registration from the extension (VS Code 1.101+). First publishes of the extension and the MCP server wait for CLI 0.4.0 on `main`, the `codibre` Marketplace publisher, Open VSX namespace and npm organization, and the `VSCE_PAT`/`OVSX_PAT`/`NPM_TOKEN` secrets. Still to verify: Cursor (extension MCP registration and `.cursor/mcp.json`), the first workflow dry runs from the default branch.
 
 ---
 
@@ -117,7 +117,14 @@
 **Decision:** `vsce package` copies `bin lib adapters VERSION LICENSE` of the checkout into the `.vsix` (`packages/vscode/cli/`); the extension runs it unless `gitflow.cliPath` is set, and falls back to `gitflow` on `PATH` only when there is no bundled copy. Activation restores the executable bits of the command and the adapters. The publish workflow (`vscode-v*` tags on `main`) refuses a bundled CLI older than `minCliVersion`.
 **Reason:** Users install one thing from the Marketplace or Open VSX and get a CLI that matches the extension; behavior does not depend on what is on the machine.
 **Trade-off:** A CLI fix reaches extension users only with a new extension release; a newer CLI on `PATH` is ignored unless configured.
-**Impact:** `copy-cli.mjs`, `check-vsix.mjs`, `bundledCli.ts`, `publish-vscode.yml` with `scripts/verify-release.sh`; secrets `VSCE_PAT`/`OVSX_PAT` in the `marketplaces` environment.
+**Impact:** `copy-cli.mjs`, `check-vsix.mjs`, `bundledCli.ts`, `publish-vscode.yml` with `scripts/verify-package-release.sh vscode`; secrets `VSCE_PAT`/`OVSX_PAT` in the `marketplaces` environment.
+
+### AD-017: The MCP server is an npm package with the CLI of its commit (2026-12-08)
+
+**Decision:** `@codibre/gitflow-toolkit-mcp` is published to npm (`mcp-vX.Y.Z` tags on `main`, `npm publish --provenance`) as one esbuild bundle (`dist/bin.cjs`, no runtime dependencies) plus a copy of the CLI of the same commit (`cli/`), and exposes only the `gitflow-toolkit-mcp` bin. The server runs `--cli`, else `GITFLOW_CLI`, else the bundled CLI, else `gitflow` on `PATH`, and only inside its `--root` folders. The VS Code extension registers the same bundle (`dist/mcp.js`) through `vscode.lm.registerMcpServerDefinitionProvider` when the editor has it (VS Code 1.101+), run by the editor's own executable with `ELECTRON_RUN_AS_NODE=1`; `engines.vscode` stays `^1.85.0`.
+**Reason:** `npx -y @codibre/gitflow-toolkit-mcp` works with only git and bash, behaves like the extension (AD-016), and lets the publish workflow refuse a CLI older than `minCliVersion`; feature detection keeps older VS Code versions and other editors supported.
+**Trade-off:** The design first planned a package without the CLI; now a CLI fix reaches MCP users only with a new package release. The npm package carries the CLI files but installs no `gitflow` command, so AD-003 still holds for the CLI. Cursor's support for the registration API is unverified.
+**Impact:** `packages/mcp`, `publish-mcp.yml` (Environment `npm`, secret `NPM_TOKEN`), `scripts/verify-package-release.sh` shared by both publish workflows, `packages/vscode/src/mcp.ts` and `contributes.mcpServerDefinitionProviders`.
 
 ---
 

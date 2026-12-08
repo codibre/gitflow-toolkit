@@ -7,10 +7,10 @@ The toolkit is only usable from a terminal. Developers who live in VS Code or Cu
 ## Goals
 
 - [x] Every command can return one well-formed JSON document on stdout (`--json`), and a new `gitflow status` exposes the repository state the IDE needs; human output is unchanged when `--json` is absent.
-- [ ] The CLI stays the single source of truth: no wrapper re-implements branch naming, base selection, version resolution or pull-request logic. Wrappers spawn `gitflow` through `execFile` (no shell) and parse JSON.
-- [ ] A developer can run every gitflow command from VS Code or Cursor in at most three interactions (open the view or command palette, pick the action, confirm), with the result (branch, version, pull request URL) shown in the editor.
-- [ ] An MCP-capable assistant (VS Code Copilot agent mode, Cursor, Claude Code) can read the gitflow status and run the commands through typed tools with explicit read-only and destructive annotations.
-- [ ] CLI users are unaffected: `make install`, `install.sh`, the toolkit's own release flow and the "only `git` and `bash`" promise keep working unchanged.
+- [x] The CLI stays the single source of truth: no wrapper re-implements branch naming, base selection, version resolution or pull-request logic. Wrappers spawn `gitflow` through `execFile` (no shell) and parse JSON.
+- [x] A developer can run every gitflow command from VS Code or Cursor in at most three interactions (open the view or command palette, pick the action, confirm), with the result (branch, version, pull request URL) shown in the editor.
+- [x] An MCP-capable assistant (VS Code Copilot agent mode, Cursor, Claude Code) can read the gitflow status and run the commands through typed tools with explicit read-only and destructive annotations.
+- [x] CLI users are unaffected: `make install`, `install.sh`, the toolkit's own release flow and the "only `git` and `bash`" promise keep working unchanged.
 
 ## Out of Scope
 
@@ -23,7 +23,7 @@ The toolkit is only usable from a terminal. Developers who live in VS Code or Cu
 | Native Windows shell without Git for Windows; WSL remote handling beyond what VS Code Remote already provides | The CLI is bash; Git for Windows bash is the only supported Windows runtime (see Risks). In VS Code Remote (WSL/SSH/containers) the extension runs on the remote side, where bash exists. |
 | Machine-readable error codes per failure (`dirty_tree`, `release_open`, ...) | Deferred: v1 JSON carries the exit code and the CLI message; `schemaVersion` allows adding `error.code` later without breaking clients. |
 | Publishing the TypeScript client as its own npm package | It is bundled into the extension and the MCP server; publish later if third parties ask. |
-| Distributing the CLI itself through npm | AD-003 stays for the CLI; the extension bundles a copy of the CLI and the MCP package resolves an installed CLI (see design). |
+| Distributing the CLI itself through npm | AD-003 stays for the CLI; the extension and the MCP package each bundle a copy of the CLI of their commit, without installing a `gitflow` command (AD-016, AD-017). |
 | Creating marketplace publisher accounts, npm scopes or repository secrets | Organizational actions; this feature documents what is needed. |
 | Telemetry | Not needed; would require a privacy review. |
 
@@ -197,9 +197,17 @@ The toolkit is only usable from a terminal. Developers who live in VS Code or Cu
 3. Tool annotations SHALL be: `gitflow_status` → `readOnlyHint: true`, `openWorldHint: false`; `gitflow_start`, `gitflow_finish`, `gitflow_sync`, `gitflow_tag` → `readOnlyHint: false`, `destructiveHint: true`, `openWorldHint: true`, plus `idempotentHint: true` for `finish`, `sync` and `tag` (they reuse an existing PR/tag) and `false` for `start`.
 4. WHEN `repository` is given THEN it SHALL resolve to a path equal to or inside one of the server roots (`--root` arguments, default the process working directory); otherwise the tool SHALL return an error result without running the CLI. WHEN several roots exist and `repository` is omitted THEN the tool SHALL return an error listing them.
 5. WHEN the CLI fails THEN the tool SHALL return an error result (`isError: true`) with the CLI message and exit code, not a protocol error.
-6. The server SHALL be published to npm with a `bin` so that `npx -y <package>` starts it, and SHALL resolve the CLI through `--cli <path>`, `GITFLOW_CLI`, or `PATH`.
+6. The server SHALL be published to npm with a `bin` so that `npx -y <package>` starts it, and SHALL resolve the CLI through `--cli <path>`, `GITFLOW_CLI`, the copy of the CLI bundled with the package, or `PATH`, in that order (AD-017).
 7. WHEN the VS Code extension is active on a VS Code version that supports MCP server definition providers THEN it SHALL register the bundled server through `vscode.lm.registerMcpServerDefinitionProvider` and `contributes.mcpServerDefinitionProviders`, passing the bundled CLI path and the workspace repositories as roots; on editors without that API it SHALL skip registration silently and log it.
 8. The docs SHALL show how to register the server in Cursor (`.cursor/mcp.json`) and Claude Code (`claude mcp add` / `.mcp.json`).
+
+**Implementation notes (D5)**:
+
+- Package `@codibre/gitflow-toolkit-mcp`, bin `gitflow-toolkit-mcp` (the only bin, named after the package, so `npx -y @codibre/gitflow-toolkit-mcp` runs it). esbuild bundles the server, the client, the MCP SDK and zod into `dist/bin.cjs`: the package has no runtime dependencies. It ships `cli/` (the CLI of its commit, copied by `copy-cli.mjs` on `npm pack`).
+- `repository` must resolve (symlinks followed) to a root or a folder inside one; a relative path is resolved against the only root and refused when there are several roots. `gitflow_start` checks `name`/`major`/`version` combinations before running anything; schema violations come back from the SDK as `isError` results too.
+- On success the structured content is the CLI `result`; on a CLI failure it is `{error: {message, exitCode}, result}`. No `outputSchema` is declared: the CLI owns the result schema. Tool calls pass the request's abort signal to the client, so a cancelled call stops the CLI.
+- The extension registers the provider only when `vscode.lm.registerMcpServerDefinitionProvider` and `vscode.McpStdioServerDefinition` exist (VS Code 1.101+, checked against `@types/vscode` 1.100/1.101); `engines.vscode` stays `^1.85.0`. The definition runs `dist/mcp.js` with `process.execPath` and `ELECTRON_RUN_AS_NODE=1` (verified in the extension host of VS Code 1.149.0 and with the installed `.vsix`), passes `--cli` (`gitflow.cliPath`, else the bundled CLI), `--bash` when set and one `--root` per workspace repository, and provides no server while there is none.
+- Cursor: neither the extension registration nor the `.cursor/mcp.json` snippet has been tried in Cursor yet (open question 3).
 
 **Independent Test**: Start the server with an in-memory/stdio client from the MCP SDK in a vitest test, list tools and assert annotations, call `gitflow_status` against a fake CLI and assert structured content.
 
@@ -246,20 +254,20 @@ The toolkit is only usable from a terminal. Developers who live in VS Code or Cu
 | WS-01..05 | P1: Workspace layout and release isolation | `feat/ts-client` | Verified | `test/self.bats`, `install.bats` (package tags, `make install` tree), `resolve.bats` (package tags), CI `packages` job (WS-03: `npm ci` leaves the tree clean through `.gitignore`) |
 | EXT-01..13 | P1: VS Code / Cursor extension | `feat/vscode-extension` | Verified | `packages/vscode/test/unit/{paths,lock,statusStore,repositories,views,validation,messages,setupErrors,start,finish,output,statusBar,gitWatcher,settings}.test.ts`, `packages/vscode/test/integration/extension.test.ts` (extension host, `xvfb-run`, VS Code stable and 1.85.0), `packages/client/test/client.test.ts` (`onCommand`, EXT-07) |
 | PKG-01..06 | P1: Extension packaging and publishing | `feat/extension-packaging` | Implemented (03/04: first workflow run pending) | `packages/vscode/test/unit/{packaging,bundledCli,settings,views}.test.ts`, `packages/vscode/scripts/check-vsix.mjs` (run by `npm run package`: contents allowlist, bundled CLI runs `--version`), `packages/vscode/test/integration/packaged.test.ts` (installed `.vsix`, no `gitflow` on `PATH`, executable bits removed), `test/publish-vscode.bats` (publish checks); workflow dry-run to do once the workflow is on the default branch |
-| MCP-01..08 | P2: MCP server | `feat/mcp-server` | Pending | `packages/mcp/test/*.test.ts`, `packages/vscode/test/integration/mcp.test.ts` |
+| MCP-01..08 | P2: MCP server | `feat/mcp-server` | Verified (06: npm publish implemented, first workflow run pending; 08: Cursor snippet not tried in Cursor) | `packages/mcp/test/{roots,tools,options,bin,packaging}.test.ts` (`bin.test.ts`: the bundled server over stdio with the SDK client and the real CLI in a temporary repository), `packages/mcp/scripts/check-pack.mjs` (run by `npm run package -w packages/mcp`), `test/publish-mcp.bats` (publish checks), `packages/vscode/test/unit/mcp.test.ts`, `packages/vscode/test/integration/mcp.test.ts` (VS Code stable: provider, server started with the editor executable; 1.85.0: skipped), `packages/vscode/test/integration/packaged.test.ts` (installed `.vsix`: packaged server with the bundled CLI) |
 | VERS-01..04 | P1: Independent versioning of packages | `feat/ts-client` (01–03), `feat/extension-packaging` (04) | 01–03 Verified, 04 Implemented | `test/self.bats`, `test/resolve.bats`, `packages/client/test/version.test.ts`, README "Releases" (VERS-02); `test/publish-vscode.bats` (04: `VERSION < minCliVersion` fails before publishing) |
 
 IDs map to the acceptance criteria numbers of each story (e.g. `EXT-05` = extension, criterion 5). Edge cases are covered in `json.bats`, `status.bats` and the client/extension suites.
 
-**Coverage:** 64 requirements, 64 mapped to tasks, 0 unmapped.
+**Coverage:** 64 requirements, 64 mapped to tests, 0 unmapped; 60 verified, 4 implemented and waiting for the first run of their publish workflow (PKG-03, PKG-04, VERS-04, MCP-06), which needs CLI `0.4.0` on `main`, the package owners and the secrets.
 
 ---
 
 ## Open Questions (to confirm before Design is approved)
 
-1. **Package names**: npm name for the MCP server (`@codibre/gitflow-toolkit-mcp` proposed) and marketplace publisher/extension ID (`codibre.gitflow-toolkit`, used by `packages/vscode/package.json` since D3). Ownership of the `codibre` npm scope, VS Code Marketplace publisher and Open VSX namespace is **to verify**: nothing can be published until they exist and the `VSCE_PAT`/`OVSX_PAT` secrets are set (README "Releases"). The extension keeps `"private": true`: it only stops `npm publish` of the workspace package, and `vsce`/`ovsx` ignore it (checked with vsce 4.1.1).
+1. **Package names**: npm name for the MCP server (`@codibre/gitflow-toolkit-mcp`, used by `packages/mcp/package.json` since D5) and marketplace publisher/extension ID (`codibre.gitflow-toolkit`, used by `packages/vscode/package.json` since D3). Ownership of the `codibre` npm scope, VS Code Marketplace publisher and Open VSX namespace is **to verify**: nothing can be published until they exist and the `VSCE_PAT`/`OVSX_PAT`/`NPM_TOKEN` secrets are set (README "Releases"). The extension keeps `"private": true`: it only stops `npm publish` of the workspace package, and `vsce`/`ovsx` ignore it (checked with vsce 4.1.1).
 2. **Status `gh.authenticated`**: `gh auth status` may contact the network; confirm it is acceptable in `status` or make it opt-in (`--gh`).
-3. **MCP in Cursor**: whether Cursor implements `vscode.lm.registerMcpServerDefinitionProvider` is unknown (to verify); fallback is documented `.cursor/mcp.json`.
+3. **MCP in Cursor**: whether Cursor implements `vscode.lm.registerMcpServerDefinitionProvider` is still unknown (not tried in Cursor during D5; the extension feature-detects it); fallback is the documented `.cursor/mcp.json`, also still to try in Cursor.
 4. **Hotfixes for packages only**: a package-only fix on `main` goes through `gitflow start hotfix`, which also bumps the CLI patch version with no CLI change. Accept, or wait for the next release? (Design proposes: accept.)
 5. **Required CI check**: should the new `packages` job become a required status check (AD-011 precedent)? Design proposes: required on `ubuntu-latest` once it has been green for one week.
 
