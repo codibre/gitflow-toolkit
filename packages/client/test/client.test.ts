@@ -104,7 +104,7 @@ describe('GitflowClient', () => {
 
     await expect(client.resolve()).resolves.toEqual({
       cli: FAKE_CLI,
-      bash: expect.stringMatching(/bash$/) as string,
+      bash: expect.stringMatching(/bash(\.exe)?$/i) as string,
       version: '9.9.9',
     });
   });
