@@ -199,6 +199,36 @@ conflict_on_feature_branch() {
   [ -z "$stderr" ]
 }
 
+@test "git_physical_dir prints the physical path of a directory" {
+  mkdir -p "${BATS_TEST_TMPDIR}/real dir/sub"
+  ln -s "${BATS_TEST_TMPDIR}/real dir" "${BATS_TEST_TMPDIR}/link"
+  expected="$(cd "${BATS_TEST_TMPDIR}/real dir/sub" && pwd -P)"
+
+  run_git_lib 'git_physical_dir "$1"' "${BATS_TEST_TMPDIR}/link/sub"
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "$expected" ]
+  [ -z "$stderr" ]
+}
+
+@test "git_physical_dir prints the Windows form where pwd -W works (MSYS)" {
+  mkdir "${BATS_TEST_TMPDIR}/repo"
+
+  # pwd -W is a builtin of MSYS bash only; stand in for it with a function.
+  run_git_lib 'pwd() { if [ "${1-}" = -W ]; then printf "C:/msys%s\n" "$(builtin pwd -P)"; else builtin pwd "$@"; fi; }; git_physical_dir "$1"' \
+    "${BATS_TEST_TMPDIR}/repo"
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "C:/msys$(cd "${BATS_TEST_TMPDIR}/repo" && pwd -P)" ]
+}
+
+@test "git_physical_dir fails on a missing directory" {
+  run_git_lib 'git_physical_dir "$1"' "${BATS_TEST_TMPDIR}/missing"
+
+  [ "$status" -ne 0 ]
+  [ -z "$output" ]
+}
+
 @test "git_current_branch prints the checked out branch" {
   create_scenario
   git switch --quiet develop
