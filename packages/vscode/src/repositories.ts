@@ -1,5 +1,5 @@
 import { Emitter } from './events';
-import { baseName, findOwner, normalizePath, samePath } from './paths';
+import { baseName, editorPath, findOwner, normalizePath, samePath } from './paths';
 
 export interface Repository {
   /** `repoRoot` reported by `gitflow status`. */
@@ -61,6 +61,6 @@ export class RepositoryRegistry {
 
   /** The repository containing `path` (e.g. the active editor's file). */
   ownerOf(path: string): Repository | undefined {
-    return findOwner(this.repositories, path, this.platform);
+    return findOwner(this.repositories, editorPath(path, this.platform), this.platform);
   }
 }
