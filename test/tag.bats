@@ -249,3 +249,16 @@ EOF
   [ "$(json_value "$output" result.tag)" = '"v1.5.0"' ]
   [ "$(json_value "$output" error.message)" = "\"tag 'v1.5.0' already exists on a different commit\"" ]
 }
+
+@test "a version file missing at HEAD exits 1 and leaves no temporary files" {
+  create_scenario
+  printf '1.5.0\n' >VERSION
+  export TMPDIR="${BATS_TEST_TMPDIR}/tmp"
+  mkdir -p "$TMPDIR"
+
+  run --separate-stderr gitflow tag
+
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "gitflow: error: 'VERSION' not found on 'HEAD'" ]
+  [ -z "$(ls -A "$TMPDIR")" ]
+}
