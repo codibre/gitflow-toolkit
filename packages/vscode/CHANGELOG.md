@@ -8,3 +8,4 @@ All notable changes to the Gitflow Toolkit extension. The extension is versioned
 - Multi-root workspaces, refresh on git changes, a Gitflow output channel.
 - The gitflow CLI is bundled with the extension (used unless `gitflow.cliPath` is set; `gitflow` on `PATH` is the fallback). Requires CLI 0.4.0 or later.
 - On VS Code 1.101 or later, registers the bundled gitflow MCP server for the editor's AI assistant, with the extension's CLI and the workspace repositories as its roots.
+- Windows (Git for Windows bash): a timeout or cancellation stops the CLI with the git and gh processes it started; arguments reach the CLI unchanged; repositories are matched to workspace folders and editors whatever path form Git Bash or Windows reports (`C:/x`, `/c/x`, 8.3 short names).
