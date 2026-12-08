@@ -4,8 +4,8 @@
 #   FAKE_GITFLOW_VERSION printed by --version (default 9.9.9)
 #   FAKE_GITFLOW_STDOUT  printed verbatim on stdout
 #   FAKE_GITFLOW_STDERR  printed on stderr
-#   FAKE_GITFLOW_SLEEP   seconds to sleep before answering
-#   FAKE_GITFLOW_MARKER  file written after the sleep (proves the run went on)
+#   FAKE_GITFLOW_SLEEP   seconds a child process sleeps before the answer
+#   FAKE_GITFLOW_MARKER  file that child writes after the sleep (proves it survived)
 #   FAKE_GITFLOW_EXIT    exit status (default 0)
 #   FAKE_GITFLOW_SIGNAL  signal the script sends itself instead of exiting
 set -u
@@ -26,8 +26,13 @@ if [ "${1:-}" = --version ]; then
 fi
 
 if [ -n "${FAKE_GITFLOW_SLEEP:-}" ]; then
-  sleep "$FAKE_GITFLOW_SLEEP"
-  [ -z "${FAKE_GITFLOW_MARKER:-}" ] || : >"$FAKE_GITFLOW_MARKER"
+  # A child process (as git or gh would be) does the waiting and writes the
+  # marker: if it exists later, the child outlived a timeout or abort.
+  (
+    sleep "$FAKE_GITFLOW_SLEEP"
+    [ -z "${FAKE_GITFLOW_MARKER:-}" ] || : >"$FAKE_GITFLOW_MARKER"
+  ) &
+  wait
 fi
 [ -z "${FAKE_GITFLOW_STDERR:-}" ] || printf '%s\n' "$FAKE_GITFLOW_STDERR" >&2
 printf '%s' "${FAKE_GITFLOW_STDOUT:-}"
