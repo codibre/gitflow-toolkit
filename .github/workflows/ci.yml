@@ -110,6 +110,12 @@ jobs:
           VSCODE_TEST_VERSION: 1.85.0
         run: xvfb-run -a node packages/vscode/out/test/integration/run.js
 
+      # The MCP server's npm tarball: the bundled server and CLI, contents
+      # allowlist, and both run.
+      - name: Package the MCP server
+        if: runner.os == 'Linux'
+        run: npm run package -w packages/mcp
+
       # The .vsix with the bundled CLI: contents allowlist, and the bundled
       # CLI runs and reports this checkout's VERSION.
       - name: Package the extension

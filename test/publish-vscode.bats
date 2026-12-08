@@ -1,12 +1,12 @@
 #!/usr/bin/env bats
 
-# packages/vscode/scripts/verify-release.sh: the checks of the extension's
+# scripts/verify-package-release.sh vscode: the checks of the extension's
 # publish workflow (.github/workflows/publish-vscode.yml) before anything is
 # published.
 
 load helpers/common
 
-VERIFY="${GITFLOW_ROOT}/packages/vscode/scripts/verify-release.sh"
+VERIFY="${GITFLOW_ROOT}/scripts/verify-package-release.sh"
 
 setup() {
   common_setup
@@ -33,7 +33,7 @@ verify_tag() {
   git push --quiet origin "$tag"
   run --separate-stderr env GITHUB_EVENT_NAME=push GITHUB_REF="refs/tags/${tag}" GITHUB_REF_TYPE=tag \
     GITHUB_REF_NAME="$tag" GITHUB_SHA="$(git rev-parse HEAD)" PUBLISH_INPUT= \
-    "${GITFLOW_TEST_BASH:-bash}" "$VERIFY"
+    "${GITFLOW_TEST_BASH:-bash}" "$VERIFY" vscode
 }
 
 @test "a vscode-v tag on main matching the version, with a recent enough CLI, is published" {
@@ -45,7 +45,7 @@ verify_tag() {
   [ "$status" -eq 0 ]
   grep -qx 'publish=true' "$GITHUB_OUTPUT"
   grep -qx 'version=1.2.0' "$GITHUB_OUTPUT"
-  grep -qx 'vsix=gitflow-toolkit-1.2.0.vsix' "$GITHUB_OUTPUT"
+  grep -qx 'artifact=gitflow-toolkit-1.2.0.vsix' "$GITHUB_OUTPUT"
 }
 
 @test "a tag that does not match the package version fails" {
@@ -86,7 +86,7 @@ verify_tag() {
 
   run --separate-stderr env GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/develop GITHUB_REF_TYPE=branch \
     GITHUB_REF_NAME=develop GITHUB_SHA="$(git rev-parse HEAD)" PUBLISH_INPUT=false \
-    "${GITFLOW_TEST_BASH:-bash}" "$VERIFY"
+    "${GITFLOW_TEST_BASH:-bash}" "$VERIFY" vscode
 
   [ "$status" -eq 0 ]
   [[ "$output" == *"::warning::"*"0.3.0"* ]]
@@ -99,7 +99,7 @@ verify_tag() {
 
   run --separate-stderr env GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/main GITHUB_REF_TYPE=branch \
     GITHUB_REF_NAME=main GITHUB_SHA="$(git rev-parse HEAD)" PUBLISH_INPUT=true \
-    "${GITFLOW_TEST_BASH:-bash}" "$VERIFY"
+    "${GITFLOW_TEST_BASH:-bash}" "$VERIFY" vscode
 
   [ "$status" -eq 1 ]
   [[ "$output" == *"runs on a vscode-vX.Y.Z tag"* ]]

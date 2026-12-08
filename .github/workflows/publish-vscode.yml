@@ -36,7 +36,7 @@ jobs:
     outputs:
       publish: ${{ steps.verify.outputs.publish }}
       version: ${{ steps.verify.outputs.version }}
-      vsix: ${{ steps.verify.outputs.vsix }}
+      vsix: ${{ steps.verify.outputs.artifact }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,7 +52,7 @@ jobs:
         id: verify
         env:
           PUBLISH_INPUT: ${{ inputs.publish }}
-        run: packages/vscode/scripts/verify-release.sh
+        run: scripts/verify-package-release.sh vscode
 
       - name: Install dependencies
         run: npm ci
@@ -69,7 +69,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vsix
-          path: packages/vscode/${{ steps.verify.outputs.vsix }}
+          path: packages/vscode/${{ steps.verify.outputs.artifact }}
           if-no-files-found: error
 
   publish:
