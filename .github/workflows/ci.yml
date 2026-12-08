@@ -109,3 +109,9 @@ jobs:
         env:
           VSCODE_TEST_VERSION: 1.85.0
         run: xvfb-run -a node packages/vscode/out/test/integration/run.js
+
+      # The .vsix with the bundled CLI: contents allowlist, and the bundled
+      # CLI runs and reports this checkout's VERSION.
+      - name: Package the extension
+        if: runner.os == 'Linux'
+        run: npm run package -w packages/vscode
