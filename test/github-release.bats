@@ -6,6 +6,7 @@
 load helpers/common
 
 SCRIPT="${GITFLOW_ROOT}/scripts/github-release.sh"
+WORKFLOW="${GITFLOW_ROOT}/.github/workflows/release.yml"
 
 setup() {
   common_setup
@@ -167,4 +168,31 @@ create_calls() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"usage:"* ]]
   [ ! -s "$GH_STUB_LOG" ]
+}
+
+@test "the release workflow publishes the release between tag and sync" {
+  local tag_line release_line sync_line
+  tag_line="$(grep -n 'run: bin/gitflow tag' "$WORKFLOW" | cut -d: -f1)"
+  release_line="$(grep -n 'scripts/github-release.sh' "$WORKFLOW" | head -1 | cut -d: -f1)"
+  sync_line="$(grep -n 'run: bin/gitflow sync' "$WORKFLOW" | cut -d: -f1)"
+
+  [ -n "$tag_line" ]
+  [ -n "$release_line" ]
+  [ -n "$sync_line" ]
+  [ "$tag_line" -lt "$release_line" ]
+  [ "$release_line" -lt "$sync_line" ]
+}
+
+@test "the release workflow requests no new permissions" {
+  # The `permissions:` block: up to the next top-level key.
+  run awk '/^permissions:/ { inside = 1; next } /^[^ #]/ { inside = 0 } inside && NF' "$WORKFLOW"
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | sed 's/ *#.*//')" = "$(printf '  contents: write\n  pull-requests: write')" ]
+  [ "$(grep -c 'permissions:' "$WORKFLOW")" -eq 1 ]
+}
+
+@test "a manual run of the release workflow backfills, a push publishes the tagged version" {
+  run grep -A8 'name: Publish the GitHub Release' "$WORKFLOW"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'= workflow_dispatch ]; then'*'scripts/github-release.sh --backfill'*'else'*'scripts/github-release.sh'*'fi'* ]]
 }

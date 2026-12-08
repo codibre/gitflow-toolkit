@@ -1,8 +1,10 @@
 name: release
 
 # A release or hotfix merged into main changes the version file: tag the
-# release and open the back-merge pull request (main -> develop, or the open
-# release/*). Both steps are idempotent, so re-running the job is safe.
+# release, publish its GitHub Release and open the back-merge pull request
+# (main -> develop, or the open release/*). Every step is idempotent, so
+# re-running the job is safe. A manual run (workflow_dispatch) also creates
+# the missing GitHub Releases of every earlier vX.Y.Z tag (backfill).
 on:
   push:
     branches: [main]
@@ -37,6 +39,17 @@ jobs:
 
       - name: Tag the release
         run: bin/gitflow tag
+
+      # Same job as the tag: a tag pushed with GITHUB_TOKEN starts no workflow.
+      - name: Publish the GitHub Release
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+            scripts/github-release.sh --backfill
+          else
+            scripts/github-release.sh
+          fi
 
       - name: Open the back-merge pull request
         run: bin/gitflow sync
