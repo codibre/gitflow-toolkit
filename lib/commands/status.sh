@@ -98,7 +98,7 @@ status_collect() {
   STATUS_CLI_VERSION="$(cat "${GITFLOW_ROOT}/VERSION")"
   STATUS_REPO_ROOT="$(git rev-parse --show-toplevel)"
   STATUS_GIT_DIR="$(git rev-parse --absolute-git-dir)"
-  STATUS_GIT_COMMON_DIR="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)"
+  STATUS_GIT_COMMON_DIR="$(git_physical_dir "$(git rev-parse --git-common-dir)")"
   STATUS_BRANCH="$(git_current_branch)" || STATUS_BRANCH=''
   STATUS_BRANCH_TYPE="$(status_branch_type "$STATUS_BRANCH")"
   STATUS_OPERATION="$(git_operation_in_progress)"

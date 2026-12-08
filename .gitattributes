@@ -6,5 +6,7 @@ adapters/* text eol=lf
 *.bash text eol=lf
 *.bats text eol=lf
 VERSION text eol=lf
+# Shipped with the bundled CLI; copy-cli.mjs refuses CRLF in what it copies.
+LICENSE text eol=lf
 test/helpers/gh-stub text eol=lf
 packages/*/test/fixtures/* text eol=lf

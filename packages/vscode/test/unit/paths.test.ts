@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { baseName, findOwner, isSameOrInside, samePath } from '../../src/paths';
+import { baseName, editorPath, findOwner, isSameOrInside, samePath } from '../../src/paths';
 
 describe('paths', () => {
   it.each([
@@ -16,6 +16,21 @@ describe('paths', () => {
     expect(samePath('c:\\Work\\Repo', 'C:/work/repo', 'win32')).toBe(true);
     expect(isSameOrInside('C:\\work\\repo\\src\\a.ts', 'C:/work/repo', 'win32')).toBe(true);
     expect(samePath('/Repo', '/repo', 'linux')).toBe(false);
+  });
+
+  it('matches the forms Git Bash and the client report on Windows', () => {
+    expect(samePath('X:\\Work\\Repo', '/x/work/repo/', 'win32')).toBe(true);
+    expect(isSameOrInside('x:\\work\\repo\\a.ts', 'X:\\Work\\Repo', 'win32')).toBe(true);
+    expect(isSameOrInside('X:\\work\\repository', 'X:\\work\\repo', 'win32')).toBe(false);
+    expect(isSameOrInside('X:\\a.ts', 'X:\\', 'win32')).toBe(true);
+    expect(findOwner([{ root: 'X:\\work' }, { root: 'X:\\work\\nested' }], 'x:/work/nested/a.ts', 'win32')).toEqual({
+      root: 'X:\\work\\nested',
+    });
+  });
+
+  it('puts editor paths in the native form on Windows only', () => {
+    expect(editorPath('x:/missing/work/', 'win32')).toBe('X:\\missing\\work');
+    expect(editorPath('/work/repo/', 'linux')).toBe('/work/repo/');
   });
 
   it('finds the innermost repository that owns a path', () => {

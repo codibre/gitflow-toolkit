@@ -19,7 +19,7 @@ graph TD
         MCPC[MCP client]
     end
     MCP[packages/mcp<br/>stdio MCP server]
-    CLIENT[packages/client<br/>locate CLI, execFile, parse JSON, typed errors]
+    CLIENT[packages/client<br/>locate CLI, spawn, parse JSON, typed errors]
     CLI[bin/gitflow --json<br/>single source of truth]
     GIT[(git / gh / adapters)]
 
@@ -27,7 +27,7 @@ graph TD
     REG -. spawns .-> MCP
     MCPC -- stdio --> MCP
     MCP --> CLIENT
-    CLIENT -- "execFile(bash, [gitflow, cmd, ..., --json])" --> CLI
+    CLIENT -- "spawn(bash, [gitflow, cmd, ..., --json])" --> CLI
     CLI --> GIT
     EXT -. "refresh signal only" .-> GITEXT[vscode.git API]
 ```
@@ -183,11 +183,19 @@ test/self.bats               # the repo's own status resolves to the text adapte
 - **Modules**:
   - `locate.ts` — order: `cliPath` → `bundledCliPath` → `PATH` scan for a file named `gitflow` (CLIENT-01). Uses injected `fs`/`env` for tests.
   - `bash.ts` — POSIX: `bash` from `PATH`. Windows: `bashPath` → `<git dir>\..\bin\bash.exe` derived from `git.exe` on `PATH` (`cmd\git.exe` → `bin\bash.exe`) → `%ProgramFiles%\Git\bin\bash.exe`, `%LocalAppData%\Programs\Git\bin\bash.exe`; rejects anything under `%SystemRoot%\System32` (WSL launcher) (CLIENT-03). Exact Git for Windows layout to verify on a `windows-latest` runner.
-  - `exec.ts` — `execFile(bash, [script, ...args, '--json'], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0' }, timeout, signal, maxBuffer, windowsHide: true })` (CLIENT-02/07/08). Collects stdout/stderr even on non-zero exit.
+  - `exec.ts` — `spawn(bash, [script, ...args, '--json'], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0' }, windowsHide: true, detached (POSIX), argv0 + windowsVerbatimArguments (Windows), stdio: ['ignore', 'pipe', 'pipe'] })`, with its own timeout, abort and 16 MiB output limit (CLIENT-02/07/08). Collects stdout/stderr (UTF-8) even on non-zero exit. Not `execFile`: it passes only cwd, env, gid, shell, signal, uid, windowsHide and windowsVerbatimArguments on to `spawn` and drops `detached` and `argv0`. Process start and stop go through an injectable `ProcessRuntime` (platform, `spawn`, `kill`), so the Windows paths are unit-tested on every OS.
+  - `windows.ts` — Windows specifics of running Git for Windows bash (see "Windows (Git for Windows bash)" below).
+  - `paths.ts` — `toNativePath`, `realNativePath`, `canonicalPath`, `pathKey`: the path normalization shared by the client, the extension and the MCP server (see below).
   - `version.ts` — `bash script --version`, `X.Y.Z` compare against `minCliVersion` (CLIENT-06). Option `minCliVersion` overridable for development builds (see Risks: develop reports the previous version).
   - `errors.ts` — `GitflowError` (base) → `CliNotFoundError`, `BashNotFoundError`, `CliVersionError`, `CliProtocolError`, `CliTimeoutError`, `CliAbortedError`, `GitflowCommandError` → `GitflowUsageError`.
 - **Dependencies**: Node ≥ 20 built-ins only (no runtime npm deps). Dev tooling (root): TypeScript 6.0 (typescript-eslint does not support 7 yet), typescript-eslint, vitest 5 (Node ≥ 22.12 to run the tests).
-- **Process group**: on POSIX the CLI is started with `detached: true` (passed through `execFile` to `spawn`), so a timeout or abort kills the whole group (`git`, `gh`) and the output pipes close at once.
+- **Process group**: on POSIX the CLI is started with `detached: true` (a `spawn` option; `execFile` would drop it), so a timeout or abort kills the whole group (`git`, `gh`) and the output pipes close at once.
+- **Windows (Git for Windows bash)** — verified against the sources of the MSYS2 runtime (`winsup/cygwin/dcrt0.cc`, `glob.cc`, `pinfo.cc`) and of the Git for Windows `bin\bash.exe` wrapper (`git-wrapper.c`, which forwards the command line after the program name as is):
+  - *Process tree*: `child.kill()` only terminates `bash.exe`, leaving the CLI, `git` and `gh` running. A timeout or abort runs `%SystemRoot%\System32\taskkill.exe /PID <pid> /T /F` (spawn, no shell, never from `PATH`); if it fails, `child.kill()`.
+  - *Arguments*: Node.js quotes the command line for the MSVCRT rules, but the MSYS2 runtime parses it with its own: single quotes also quote, `* ? [ {` and a leading `~` are globbed, a leading `@` reads an argument file. The client builds the command line itself (`windowsVerbatimArguments`, `argv0` = the quoted bash path: libuv starts a verbatim command line with `argv0` as given, and Git's `bin\bash.exe` wrapper splits an unquoted `C:\Program Files\…` at the space): arguments without whitespace, quotes, glob characters, parentheses or a leading `~`/`@` are passed as is; the rest are double-quoted with `\` and `"` escaped, which the runtime reads back verbatim and protects from globbing (as git's `quote_arg_msys2`). A quoted argument over 4096 characters is rejected (`GitflowError`): the runtime's glob buffer would truncate it. Non-ASCII text is converted with the runtime's locale (`C.UTF-8` unless `LANG`/`LC_*` say otherwise).
+  - *Signals*: the runtime exits with the wait status byte-swapped, so death by signal S shows up as exit code `S << 8` (SIGKILL = 2304). The client reads it back as `signal`, as on POSIX; any other exit code above 255 (an NTSTATUS) is reported as a terminated process.
+  - *MSYS paths*: `pwd -P` under Git Bash prints an MSYS path: `/c/x`, or a mount with no drive letter such as `/tmp/x` (Git for Windows mounts `%TEMP%` there) or `/usr/x`, which no Windows program can read and the client cannot map. Every path the CLI prints therefore comes from git or from `git_physical_dir` (`lib/git.sh`: the MSYS builtin `pwd -W`, i.e. `C:/x`, falling back to `pwd -P` on Linux and macOS, whose output is unchanged); `status` uses it for `gitCommonDir`. The client maps only the drive form `/c/x` and leaves any other POSIX path unchanged rather than guess (`realNativePath` refuses it). The fake CLIs of the tests print their working directory the same way.
+  - *Paths*: the CLI prints `repoRoot`/`gitDir` as `C:/Users/name/...` (git), while Node.js may give the 8.3 form `C:\Users\NAME~1\...` and the editor `c:\Users\name\...`. On Windows `status()` returns these fields through `canonicalPath`: `realpathSync.native` (short names expanded, symlinks resolved), backslashes, upper-case drive letter, native spelling when the path does not exist; POSIX results are unchanged. The extension compares paths with `pathKey` (case-folded on Windows) and passes editor paths through `canonicalPath`; the MCP server resolves `--root` and `repository` with `realNativePath`, so roots and results share one form.
 - **Reuses**: the JSON contract of PR 1.
 
 ### PR 3 — `feat/vscode-extension`
@@ -396,7 +404,7 @@ Example (`gitflow finish --json` without `gh`):
 | `status` network use | Local refs by default, `--fetch` opt-in | Status is polled by the IDE on every git change; fetching would be slow and could prompt for credentials |
 | Package manager | **npm workspaces** | npm ships with Node (already in CI via `setup-node`), so contributors need no extra tool; `vsce`/`ovsx` target npm, and `vsce`'s dependency listing has had pnpm issues (avoided anyway via `--no-dependencies`, but one less moving part); the workspace has three packages, so pnpm's speed/disk gains are marginal. The Bamaq workspace convention (pnpm) does not apply to this public codibre repository. |
 | Toolkit version detection | `.gitflow-toolkit` → `version_adapter=text` | `adapter_scan_root` dies when `package.json` and `VERSION` both exist; explicit config is the documented fix (ADAPT-04). Root `package.json` has no `version` field and `"private": true` |
-| Invoking the CLI | Always `bash <script>` via `execFile` | No shell interpolation; independent of the executable bit and of `#!/usr/bin/env bash` resolution; same code path on Windows (Git Bash) |
+| Invoking the CLI | Always `bash <script>` via `spawn` (no shell) | No shell interpolation; independent of the executable bit and of `#!/usr/bin/env bash` resolution; same code path on Windows (Git Bash) |
 | Extension tests | vitest for logic behind ports + a small `@vscode/test-electron` smoke suite under `xvfb-run` | Ports keep most tests fast and editor-free; the smoke suite catches manifest/contribution errors mocks cannot |
 | Bundler | esbuild (extension → CJS, `vscode` external; MCP bin → ESM/CJS single file) | Standard for VS Code extensions; enables `vsce --no-dependencies` |
 | Client distribution | Private workspace package, bundled into consumers | No third-party consumers yet; avoids a third publish pipeline |
@@ -410,6 +418,7 @@ Example (`gitflow finish --json` without `gh`):
 | Risk | Impact | Mitigation | Status |
 | --- | --- | --- | --- |
 | Windows bash resolution (Git for Windows layout, WSL `bash.exe` shadowing, path translation of `C:\…` script paths, CRLF checkouts of `bin/`/`lib/`) | Extension unusable on Windows | `bashPath` setting; explicit WSL exclusion; `.gitattributes` `eol=lf` for shell files in the bundled copy; `windows-latest` client tests against the real CLI | To verify |
+| Windows process and argument semantics of Git for Windows bash (children left running after a timeout, arguments re-parsed by the MSYS2 runtime, signals as exit codes, `C:/…`, `/c/…` and 8.3 paths) | Commands keep running after a timeout; branch names or messages altered; repositories not matched to workspace folders | `taskkill /T /F`; MSYS2-aware command line built by the client; exit code decoding; shared path normalization (see "Windows (Git for Windows bash)"); unit tests with injected platform and a model of the runtime's parser; real-process tests in the `windows-latest` job | Mitigated (first `windows-latest` run of the fix to confirm; the job stays informative until the extension and MCP suites have passed there) |
 | Executable bit lost when the `.vsix` is installed | Adapters fail (`adapters/<name>` is executed directly by `adapter_run`) | `chmod` on activation; packaging test; installed-package host test removes the bits and checks activation restores them | Mitigated (VS Code's installer keeps the mode on Linux; Cursor/Open VSX installs and macOS to verify) |
 | Cursor support for `vscode.lm.registerMcpServerDefinitionProvider` | No automatic MCP registration in Cursor | Runtime feature detection (skips and logs); documented `.cursor/mcp.json` | To verify (not tried in Cursor during D5) |
 | `ELECTRON_RUN_AS_NODE` + `process.execPath` to run the bundled MCP server | Server fails to start | Extension host test starts the defined server and calls `gitflow_status` | Mitigated (VS Code 1.149.0, also from the installed `.vsix`; Cursor to verify) |
