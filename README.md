@@ -335,6 +335,22 @@ Notes:
 - Each package keeps its own `version` in its `package.json`, bumped in its own pull request into `develop`, and is tagged `<package>-vX.Y.Z` (e.g. `vscode-v1.0.0`, `mcp-v1.0.0`) on a `main` commit by a maintainer. The CLI's version resolution and `install.sh` ignore these tags.
 - Each package declares the oldest CLI it supports in `gitflowToolkit.minCliVersion`; the client refuses an older CLI at runtime.
 
+Publishing the VS Code extension ([publish-vscode.yml](.github/workflows/publish-vscode.yml)):
+
+1. Bump `version` in `packages/vscode/package.json` and add a `packages/vscode/CHANGELOG.md` entry in a pull request into `develop`; it reaches `main` with the next CLI release or hotfix.
+2. On `main`, tag that commit and push the tag: `git tag vscode-vX.Y.Z <commit> && git push origin vscode-vX.Y.Z`.
+3. The workflow checks that `X.Y.Z` is the package version, that the commit is on `main` and that the bundled CLI (`VERSION` of that commit) is at least `minCliVersion`; it then runs the package checks, builds the `.vsix` once and publishes that file to the Visual Studio Marketplace (`vsce`) and Open VSX (`ovsx`), and attaches it to a GitHub release `vscode-vX.Y.Z` (not marked as latest). Re-running it skips what is already published.
+4. A manual run (Actions → publish-vscode → Run workflow) with `publish` unchecked is a dry run from any branch: it builds the `.vsix` and uploads it as a workflow artifact only.
+
+The publish job runs in the GitHub Environment `marketplaces` (Settings → Environments; restrict it to `vscode-v*` tags and add required reviewers), which holds two secrets:
+
+| Secret | What |
+| --- | --- |
+| `VSCE_PAT` | Azure DevOps personal access token with the **Marketplace → Manage** scope, from an account that is a member of the `codibre` publisher on the Visual Studio Marketplace |
+| `OVSX_PAT` | Open VSX access token of an account that owns or is a member of the `codibre` namespace (create it with `npx ovsx create-namespace codibre` once, after signing the Eclipse publisher agreement) |
+
+A missing secret fails its step with a message naming it; the other marketplace is still attempted.
+
 ## License
 
 [MIT](LICENSE)
