@@ -5,7 +5,7 @@ Derived from the approved cli-core design (testing strategy section).
 ## Tools
 
 - `bats-core` 1.10+ — all tests (`test/*.bats`)
-- `shellcheck` 0.9+ — every shell file (`bin/gitflow`, `install.sh`, `lib/**/*.sh`, `adapters/node`, `adapters/text`, `test/helpers/*.bash`)
+- `shellcheck` 0.9+ — every shell file (`bin/gitflow`, `install.sh`, `scripts/*.sh`, `lib/**/*.sh`, `adapters/node`, `adapters/text`, `test/helpers/*.bash`, `test/helpers/gh-stub`)
 - Adapter runtimes for adapter tests: Node.js LTS, Python 3.11+
 - `python3` also parses the `--json` output in tests (`json_value` / `json_text` in `test/helpers/common.bash`); the CLI itself never needs it
 - `vitest` — TypeScript packages (`packages/*/test/*.test.ts`), with `eslint` (typescript-eslint) and `tsc` type-checking; Node.js 22.12+ for the tooling (the client itself targets Node.js 20+)
@@ -48,6 +48,7 @@ Derived from the approved cli-core design (testing strategy section).
 | `packages/mcp/scripts/*.mjs`, npm tarball | packaging (MCP server) |
 | `packages/vscode/src/mcp.ts` (MCP registration) | unit (extension) + ext-integration (`test/integration/mcp.test.ts`, `packaged.test.ts`) |
 | `scripts/verify-package-release.sh` (publish checks) | integration (bats: `test/publish-vscode.bats`, `test/publish-mcp.bats`) |
+| `scripts/github-release.sh` (GitHub Releases of `vX.Y.Z` tags) | integration (bats: `test/github-release.bats`, `gh` stub) |
 | Docs, CI config | none (CI run is the check) |
 
 ## Parallelism Assessment
