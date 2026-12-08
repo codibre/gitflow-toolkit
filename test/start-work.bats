@@ -241,3 +241,38 @@ push_commit_to_remote_develop() {
   [ "$stderr" = "gitflow: error: remote 'origin' not found" ]
   assert_no_branch feat/login-form
 }
+
+@test "start feat --json reports the created branch" {
+  create_scenario
+
+  run --separate-stderr gitflow start feat login-form --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" command)" = '"start"' ]
+  [ "$(json_value "$output" ok)" = true ]
+  [ "$(json_value "$output" result)" = '{"branch":"feat/login-form","type":"feat","base":"origin/develop","pushed":false}' ]
+  [ "$stderr" = "Switched to a new branch 'feat/login-form' from 'origin/develop'" ]
+  [ "$(git symbolic-ref --short HEAD)" = "feat/login-form" ]
+}
+
+@test "start docs --json reports the type of the branch" {
+  create_scenario
+
+  run --separate-stderr gitflow start docs readme --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" result.type)" = '"docs"' ]
+  [ "$(json_value "$output" result.branch)" = '"docs/readme"' ]
+}
+
+@test "start feat --json on an existing branch reports the failure" {
+  create_scenario
+  git branch --quiet feat/login-form
+
+  run --separate-stderr gitflow start feat login-form --json
+
+  [ "$status" -eq 1 ]
+  [ "$(json_value "$output" ok)" = false ]
+  [ "$(json_value "$output" error.message)" = "\"branch 'feat/login-form' already exists locally\"" ]
+  [ "$(json_value "$output" result.branch)" = '"feat/login-form"' ]
+}
