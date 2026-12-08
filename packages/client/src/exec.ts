@@ -124,6 +124,8 @@ export interface RunCommandOptions extends ProcessOptions {
   cli: string;
   command: CommandName;
   args: readonly string[];
+  /** Receives the raw process output before it is parsed. */
+  onOutput?: ((output: ProcessOutput) => void) | undefined;
 }
 
 export interface CommandOutcome<R> {
@@ -140,6 +142,7 @@ export interface CommandOutcome<R> {
  */
 export async function runCommand<R>(options: RunCommandOptions): Promise<CommandOutcome<R>> {
   const output = await runCli(options.bash, options.cli, [options.command, ...options.args, '--json'], options);
+  options.onOutput?.(output);
   const envelope = parseEnvelope(options.command, output);
 
   if (envelope.ok) {
