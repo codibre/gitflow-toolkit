@@ -201,3 +201,16 @@ done'
   [ -z "$(git for-each-ref refs/heads/hotfix)" ]
   [ -z "$(remote_git for-each-ref refs/heads/hotfix)" ]
 }
+
+@test "start hotfix --json reports the hotfix branch" {
+  run --separate-stderr gitflow start hotfix --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" result.branch)" = '"hotfix/1.0.25"' ]
+  [ "$(json_value "$output" result.type)" = '"hotfix"' ]
+  [ "$(json_value "$output" result.base)" = '"origin/main"' ]
+  [ "$(json_value "$output" result.version)" = '"1.0.25"' ]
+  [ "$(json_value "$output" result.commit)" = "\"$(remote_git rev-parse hotfix/1.0.25)\"" ]
+  [ "$(json_value "$output" result.pushed)" = true ]
+  assert_hotfix 1.0.25
+}

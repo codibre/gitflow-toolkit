@@ -53,6 +53,7 @@ start_work_branch() {
 
   start_valid_name "$type" "$name" ||
     usage_error "invalid name '${name}': must match ^[a-z0-9][a-z0-9._-]*\$ and be a valid git branch name"
+  start_result_branch "$branch" "$type"
 
   start_preflight
   start_require_remote_branch "$GF_DEVELOP_BRANCH"
@@ -60,10 +61,12 @@ start_work_branch() {
   local remote base
   remote="$(git_remote_name)"
   base="${remote}/${GF_DEVELOP_BRANCH}"
+  json_result_set base "$(json_str "$base")"
   ! git_local_branch_exists "$branch" || die "branch '${branch}' already exists locally"
   ! git_remote_branch_exists "$branch" || die "branch '${branch}' already exists on '${remote}'"
 
   git_create_branch "$branch" "$base"
+  json_result_set pushed false
   info "Switched to a new branch '${branch}' from '${base}'"
 }
 
@@ -134,6 +137,10 @@ start_versioned_branch() {
   adapter_detect
   next="$(resolve_next "$bump" "$base" ${explicit:+"$explicit"})"
   branch="${type}/${next}"
+  start_result_branch "$branch" "$type"
+  json_result_set base "$(json_str "$base")"
+  json_result_set version "$(json_str "$next")"
+  json_result_set pushed false
   ! git_local_branch_exists "$branch" || die "branch '${branch}' already exists locally"
 
   original="$(git_current_branch)"
@@ -152,6 +159,7 @@ EOF
     start_abandon_branch "$original" "$branch"
     die "could not commit the version bump on '${branch}'"
   fi
+  ! json_enabled || json_result_set commit "$(json_str "$(git rev-parse HEAD)")"
 
   if ! git_push_new "$branch"; then
     if [ "$type" = hotfix ] && start_remote_has_branch "$branch"; then
@@ -160,12 +168,18 @@ EOF
     fi
     die "could not push '${branch}' to '${remote}'; the branch was kept locally, push it with 'git push -u ${remote} ${branch}'"
   fi
+  json_result_set pushed true
 
   info "Created '${branch}' from '${base}' with version ${next} and pushed it to '${remote}'."
   case "$type" in
     release) info "When the release is ready, run 'gitflow finish'." ;;
     hotfix) info "When the fix is ready, run 'gitflow finish'." ;;
   esac
+}
+
+start_result_branch() {
+  json_result_set branch "$(json_str "$1")"
+  json_result_set type "$(json_str "$2")"
 }
 
 # Asks the remote itself: the fetched refs predate the rejected push.

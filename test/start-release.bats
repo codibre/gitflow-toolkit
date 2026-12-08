@@ -302,3 +302,57 @@ reject_pushes() {
   assert_released 1.5.0 config/version.txt
   [ "$(remote_git show release/1.5.0:config/version.txt)" = "1.5.0" ]
 }
+
+@test "start release --json reports branch, version, commit and push" {
+  commit_version text 1.4.2
+
+  run --separate-stderr gitflow start release --json
+
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 1 ]
+  [ "$(json_value "$output" ok)" = true ]
+  [ "$(json_value "$output" result.branch)" = '"release/1.5.0"' ]
+  [ "$(json_value "$output" result.type)" = '"release"' ]
+  [ "$(json_value "$output" result.base)" = '"origin/develop"' ]
+  [ "$(json_value "$output" result.version)" = '"1.5.0"' ]
+  [ "$(json_value "$output" result.commit)" = "\"$(remote_git rev-parse release/1.5.0)\"" ]
+  [ "$(json_value "$output" result.pushed)" = true ]
+  [ "$stderr" = "$(success_output 1.5.0)" ]
+  assert_released 1.5.0 VERSION
+}
+
+@test "start release --major --json reports the major version" {
+  commit_version text 1.4.2
+
+  run --separate-stderr gitflow start release --major --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" result.version)" = '"2.0.0"' ]
+}
+
+@test "start release --json after a failed push reports the kept local branch" {
+  commit_version text 1.4.2
+  reject_pushes
+
+  run --separate-stderr gitflow start release --json
+
+  [ "$status" -eq 1 ]
+  [ "$(json_value "$output" ok)" = false ]
+  [ "$(json_value "$output" result.branch)" = '"release/1.5.0"' ]
+  [ "$(json_value "$output" result.version)" = '"1.5.0"' ]
+  [ "$(json_value "$output" result.commit)" = "\"$(git rev-parse release/1.5.0)\"" ]
+  [ "$(json_value "$output" result.pushed)" = false ]
+  [ "$(json_value "$output" error.message)" = "\"could not push 'release/1.5.0' to 'origin'; the branch was kept locally, push it with 'git push -u origin release/1.5.0'\"" ]
+}
+
+@test "start release --json reports the version-file warning" {
+  commit_version text 1.4.2
+  git tag v1.6.0
+  git push --quiet origin v1.6.0
+
+  run --separate-stderr gitflow start release --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" result.version)" = '"1.7.0"' ]
+  [ "$(json_value "$output" warnings)" = '["version file VERSION on origin/develop is 1.4.2, behind 1.6.0 from tag v1.6.0"]' ]
+}
