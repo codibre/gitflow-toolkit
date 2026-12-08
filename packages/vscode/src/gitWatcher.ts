@@ -1,6 +1,6 @@
 import type { StatusResult } from '@codibre/gitflow-toolkit-client';
 import type { Disposable } from './events';
-import { samePath } from './paths';
+import { editorPath, samePath } from './paths';
 
 /** The parts of the built-in Git extension API (vscode.git, API v1) used here. */
 export interface GitRepositoryLike {
@@ -115,7 +115,7 @@ export class GitWatcher implements Disposable {
       repository.state.onDidChange(() => {
         const root = this.options
           .repositories()
-          .find((known) => samePath(known.root, repository.rootUri.fsPath, this.platform))?.root;
+          .find((known) => samePath(known.root, editorPath(repository.rootUri.fsPath, this.platform), this.platform))?.root;
         if (root !== undefined) {
           this.options.onChange(root);
         }

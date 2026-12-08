@@ -9,6 +9,7 @@ import { startHotfix, startRelease, startWork } from './commands/start';
 import { type GitApiLike, GitWatcher } from './gitWatcher';
 import { RepositoryLock } from './lock';
 import { mcpApi, registerMcpServer } from './mcp';
+import { editorPath } from './paths';
 import { formatCommandEvent } from './output';
 import type { GitflowApi, Notifier, Prompter } from './ports';
 import { type Repository, RepositoryRegistry } from './repositories';
@@ -297,7 +298,7 @@ export function deactivate(): void {
 
 function activeFilePath(): string | undefined {
   const uri = vscode.window.activeTextEditor?.document.uri;
-  return uri?.scheme === 'file' ? uri.fsPath : undefined;
+  return uri?.scheme === 'file' ? editorPath(uri.fsPath) : undefined;
 }
 
 function readMinCliVersion(packageJson: unknown): string | undefined {
