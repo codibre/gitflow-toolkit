@@ -43,8 +43,14 @@ finish_work() {
 }
 
 finish_publish() {
-  local base="$1" branch="$2" title="$3" body="$4" reminder="$5"
+  local base="$1" branch="$2" title="$3" body="$4" reminder="$5" method=rebase
+  [ "$base" != "$GF_MAIN_BRANCH" ] || method=merge
+  json_result_set base "$(json_str "$base")"
+  json_result_set head "$(json_str "$branch")"
+  json_result_set mergeMethod "$(json_str "$method")"
+  json_result_set pushed false
   git_push_new "$branch" || die "could not push '${branch}' to '$(git_remote_name)'"
+  json_result_set pushed true
   pr_open "$base" "$branch" "$title" "$body"
   info "$reminder"
 }

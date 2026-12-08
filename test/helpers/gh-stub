@@ -2,6 +2,8 @@
 # Test double for the GitHub CLI. Symlink or copy it as `gh` into a
 # directory on PATH. Each call appends one line to $GH_STUB_LOG: the
 # arguments joined by tabs, with newlines inside an argument written as \n.
+# With $GH_STUB_ENV_LOG set, each call also appends its NO_COLOR and
+# GH_FORCE_TTY values there.
 set -euo pipefail
 
 log_call() {
@@ -18,6 +20,9 @@ log_call() {
 }
 
 log_call "$@"
+if [ -n "${GH_STUB_ENV_LOG:-}" ]; then
+  printf 'NO_COLOR=%s GH_FORCE_TTY=%s\n' "${NO_COLOR-<unset>}" "${GH_FORCE_TTY-<unset>}" >>"$GH_STUB_ENV_LOG"
+fi
 
 case "${1:-} ${2:-}" in
   "auth status")
