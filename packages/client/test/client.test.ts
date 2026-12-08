@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { GitflowClient, type GitflowClientOptions } from '../src/client.js';
-import { CliNotFoundError, CliVersionError, GitflowCommandError } from '../src/errors.js';
+import { type CommandEvent, GitflowClient, type GitflowClientOptions } from '../src/client.js';
+import { CliNotFoundError, CliProtocolError, CliVersionError, GitflowCommandError } from '../src/errors.js';
 import type { StartRequest } from '../src/types.js';
 import { BASH, envelope, FAKE_CLI, readLog, tempDir } from './fake.js';
 
@@ -119,5 +119,86 @@ describe('GitflowClient', () => {
     const { client, cwd } = fixture({ command: 'finish', ok: false, exitCode: 1, error: { message: 'dirty tree' } }, {}, { FAKE_GITFLOW_EXIT: '1' });
 
     await expect(client.finish(cwd)).rejects.toBeInstanceOf(GitflowCommandError);
+  });
+});
+
+describe('GitflowClient onCommand', () => {
+  it('reports a successful run with its argv, cwd, duration, stderr and warnings', async () => {
+    const events: CommandEvent[] = [];
+    const { client, cwd } = fixture(
+      { command: 'start', result: { branch: 'feat/x' }, warnings: ['heads up'] },
+      { onCommand: (event) => events.push(event) },
+      { FAKE_GITFLOW_STDERR: 'Switched to a new branch' },
+    );
+
+    await client.start(cwd, { type: 'feat', name: 'x' });
+
+    expect(events).toEqual([
+      {
+        command: 'start',
+        args: ['start', 'feat', 'x', '--json'],
+        cwd,
+        durationMs: expect.any(Number) as number,
+        exitCode: 0,
+        signal: null,
+        stderr: 'Switched to a new branch\n',
+        warnings: ['heads up'],
+        error: undefined,
+      },
+    ]);
+  });
+
+  it('reports a failed command with its exit code, stderr and error', async () => {
+    const events: CommandEvent[] = [];
+    const { client, cwd } = fixture(
+      { command: 'finish', ok: false, exitCode: 1, error: { message: 'dirty tree' } },
+      { onCommand: (event) => events.push(event) },
+      { FAKE_GITFLOW_EXIT: '1', FAKE_GITFLOW_STDERR: 'gitflow: error: dirty tree' },
+    );
+
+    await expect(client.finish(cwd)).rejects.toBeInstanceOf(GitflowCommandError);
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ command: 'finish', exitCode: 1, stderr: 'gitflow: error: dirty tree\n' });
+    expect(events[0]?.error).toBeInstanceOf(GitflowCommandError);
+  });
+
+  it('reports a protocol error with the process exit code', async () => {
+    const events: CommandEvent[] = [];
+    const { client, cwd } = fixture({ command: 'status' }, { onCommand: (event) => events.push(event) });
+    const broken = new GitflowClient({
+      cliPath: FAKE_CLI,
+      bashPath: BASH,
+      env: { ...process.env, FAKE_GITFLOW_STDOUT: 'not json', FAKE_GITFLOW_STDERR: 'boom' },
+      onCommand: (event) => events.push(event),
+    });
+
+    await client.status(cwd);
+    await expect(broken.status(cwd)).rejects.toBeInstanceOf(CliProtocolError);
+
+    expect(events[1]).toMatchObject({ command: 'status', exitCode: 0, stderr: 'boom\n', warnings: [] });
+    expect(events[1]?.error).toBeInstanceOf(CliProtocolError);
+  });
+
+  it('keeps the command result when the observer throws', async () => {
+    const { client, cwd } = fixture(
+      { command: 'status', result: { branch: 'develop' } },
+      {
+        onCommand: () => {
+          throw new Error('observer failed');
+        },
+      },
+    );
+
+    await expect(client.status(cwd)).resolves.toEqual({ branch: 'develop' });
+  });
+
+  it('does not report the version check', async () => {
+    const events: CommandEvent[] = [];
+    const { client } = fixture({ command: 'status' }, { onCommand: (event) => events.push(event) });
+
+    await client.resolve();
+
+    expect(events).toEqual([]);
   });
 });

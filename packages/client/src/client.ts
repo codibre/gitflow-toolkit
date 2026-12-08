@@ -1,6 +1,7 @@
 import { locateBash } from './bash.js';
-import { runCommand } from './exec.js';
+import { type ProcessOutput, runCommand } from './exec.js';
 import { type Host, nodeHost } from './host.js';
+import { GitflowCommandError } from './errors.js';
 import { locateCli } from './locate.js';
 import type {
   CommandName,
@@ -28,6 +29,24 @@ export interface GitflowClientOptions {
   env?: NodeJS.ProcessEnv | undefined;
   /** File system and platform used to locate the CLI and bash (tests). */
   host?: Host | undefined;
+  /** Called after every command run (not the version check), e.g. to log it; errors it throws are ignored. */
+  onCommand?: ((event: CommandEvent) => void) | undefined;
+}
+
+/** One run of `gitflow <command> --json`, successful or not. Carries no environment. */
+export interface CommandEvent {
+  command: CommandName;
+  /** Arguments given to the CLI, `--json` included. */
+  args: readonly string[];
+  cwd: string;
+  durationMs: number;
+  /** null when the process did not exit normally (signal, timeout, abort) or could not run. */
+  exitCode: number | null;
+  signal: NodeJS.Signals | null;
+  stderr: string;
+  warnings: readonly string[];
+  /** The error the call rejects with, if any. */
+  error: Error | undefined;
 }
 
 export interface CallOptions {
@@ -106,17 +125,53 @@ export class GitflowClient {
 
   private async run<R>(command: CommandName, args: string[], cwd: string, options: CallOptions): Promise<R> {
     const { cli, bash } = await this.resolve();
-    const outcome = await runCommand<R>({
-      bash,
-      cli,
-      command,
-      args,
-      cwd,
-      env: this.options.env,
-      timeoutMs: options.timeoutMs ?? this.options.timeoutMs,
-      signal: options.signal,
-    });
-    return outcome.result;
+    const started = Date.now();
+    let output: ProcessOutput | undefined;
+    let warnings: readonly string[] = [];
+    let failure: Error | undefined;
+    try {
+      const outcome = await runCommand<R>({
+        bash,
+        cli,
+        command,
+        args,
+        cwd,
+        env: this.options.env,
+        timeoutMs: options.timeoutMs ?? this.options.timeoutMs,
+        signal: options.signal,
+        onOutput: (received) => {
+          output = received;
+        },
+      });
+      warnings = outcome.warnings;
+      return outcome.result;
+    } catch (error) {
+      failure = error instanceof Error ? error : new Error(String(error));
+      if (error instanceof GitflowCommandError) {
+        warnings = error.warnings;
+      }
+      throw error;
+    } finally {
+      this.notify({
+        command,
+        args: [command, ...args, '--json'],
+        cwd,
+        durationMs: Date.now() - started,
+        exitCode: output?.exitCode ?? null,
+        signal: output?.signal ?? null,
+        stderr: output?.stderr ?? '',
+        warnings,
+        error: failure,
+      });
+    }
+  }
+
+  private notify(event: CommandEvent): void {
+    try {
+      this.options.onCommand?.(event);
+    } catch {
+      // An observer (e.g. a logger) must never change the outcome of a command.
+    }
   }
 }
 
