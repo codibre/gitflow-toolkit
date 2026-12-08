@@ -85,6 +85,7 @@ adapter_run() {
 
   if [ -s "$errfile" ]; then
     cat "$errfile" >&2
+    [ "$status" -eq 0 ] || [ -z "${GF_JSON_DIR-}" ] || adapter_record_error "$errfile"
   elif [ "$status" -ne 0 ]; then
     rm -f "$errfile"
     die "$GF_ADAPTER version adapter failed on '$file'"
@@ -92,4 +93,16 @@ adapter_run() {
   rm -f "$errfile"
   [ "$status" -eq 0 ] || exit 1
   [ -z "$out" ] || printf '%s\n' "$out"
+}
+
+# JSON mode: adapters print their own errors, so the last one is recorded
+# as the run's error.
+adapter_record_error() {
+  local line message=''
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      'gitflow: error: '*) message="${line#gitflow: error: }" ;;
+    esac
+  done <"$1"
+  [ -z "$message" ] || json_record_error "$message"
 }
