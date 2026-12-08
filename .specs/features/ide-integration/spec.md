@@ -98,7 +98,7 @@ The toolkit is only usable from a terminal. Developers who live in VS Code or Cu
 **Acceptance Criteria**:
 
 1. WHEN a caller creates a client THEN it SHALL resolve the CLI in this order: explicit `cliPath` option, `bundledCliPath` option, `gitflow` found on `PATH`; WHEN none is found THEN it SHALL throw `CliNotFoundError` listing the locations tried.
-2. WHEN running a command THEN the client SHALL spawn it with `child_process.execFile` (never a shell), passing `--json`, the given working directory, and arguments as an array; on POSIX it SHALL run `bash <cli>` (no reliance on the executable bit) and on Windows `<git-bash> <cli>`.
+2. WHEN running a command THEN the client SHALL spawn it with `child_process.execFile` (never a shell), passing `--json`, the given working directory, and arguments as an array; on POSIX it SHALL run `bash <cli>` (no reliance on the executable bit) and on Windows `<git-bash> <cli>`. On POSIX the child runs in its own process group so that a timeout or abort also stops the git and gh processes it started.
 3. WHEN on Windows THEN the client SHALL resolve bash from: the `bashPath` option, then Git for Windows derived from the `git` executable location, then the standard install locations; it SHALL never pick `C:\Windows\System32\bash.exe` (WSL launcher); WHEN none is found THEN it SHALL throw `BashNotFoundError`.
 4. WHEN the CLI exits THEN the client SHALL parse stdout as the JSON document of the JSON story and return a typed result (`StatusResult`, `StartResult`, `FinishResult`, `SyncResult`, `TagResult`); WHEN `ok` is false THEN it SHALL throw `GitflowCommandError` carrying `exitCode`, `message`, partial `result` and captured stderr; `exitCode` 2 SHALL map to `GitflowUsageError` (a subclass).
 5. WHEN stdout is not a single valid JSON document or `schemaVersion` is unsupported THEN the client SHALL throw `CliProtocolError` including the first bytes of stdout and stderr.
@@ -232,12 +232,12 @@ The toolkit is only usable from a terminal. Developers who live in VS Code or Cu
 | JSON-01..10 | P1: Machine-readable CLI output | `feat/cli-json-output` | Verified | `test/json.bats`, `--json` cases in `start-work.bats`, `start-release.bats`, `start-hotfix.bats`, `finish.bats`, `sync.bats`, `tag.bats`, `cli.bats`, `e2e.bats` |
 | STAT-01..07 | P1: Repository status command | `feat/cli-json-output` | Verified | `test/status.bats`, `help.bats`, `git.bats` (`git_operation_in_progress`), `e2e.bats` |
 | HINT-01..02 | P2: Action availability hints | `feat/cli-json-output` | Verified | `test/status.bats` |
-| CLIENT-01..09 | P1: TypeScript client | `feat/ts-client` | Pending | `packages/client/test/*.test.ts` |
-| WS-01..05 | P1: Workspace layout and release isolation | `feat/ts-client` | Pending | `test/self.bats`, `install.bats`, `resolve.bats` (package tags) |
+| CLIENT-01..09 | P1: TypeScript client | `feat/ts-client` | Verified | `packages/client/test/{errors,locate,bash,exec,version,client,smoke}.test.ts` (Windows bash resolution simulated; the `windows-latest` CI run is informative) |
+| WS-01..05 | P1: Workspace layout and release isolation | `feat/ts-client` | Verified | `test/self.bats`, `install.bats` (package tags, `make install` tree), `resolve.bats` (package tags), CI `packages` job (WS-03: `npm ci` leaves the tree clean through `.gitignore`) |
 | EXT-01..13 | P1: VS Code / Cursor extension | `feat/vscode-extension` | Pending | `packages/vscode/test/unit/*.test.ts`, `packages/vscode/test/integration/*.test.ts` |
 | PKG-01..06 | P1: Extension packaging and publishing | `feat/extension-packaging` | Pending | `packages/vscode/test/unit/packaging.test.ts`, workflow dry-run |
 | MCP-01..08 | P2: MCP server | `feat/mcp-server` | Pending | `packages/mcp/test/*.test.ts`, `packages/vscode/test/integration/mcp.test.ts` |
-| VERS-01..04 | P1: Independent versioning of packages | `feat/ts-client` (01–03), `feat/extension-packaging` (04) | Pending | `test/resolve.bats`, `packages/client/test/version.test.ts`, publish workflow check |
+| VERS-01..04 | P1: Independent versioning of packages | `feat/ts-client` (01–03), `feat/extension-packaging` (04) | 01–03 Verified, 04 Pending | `test/self.bats`, `test/resolve.bats`, `packages/client/test/version.test.ts`, README "Releases" (VERS-02); publish workflow check (04) |
 
 IDs map to the acceptance criteria numbers of each story (e.g. `EXT-05` = extension, criterion 5). Edge cases are covered in `json.bats`, `status.bats` and the client/extension suites.
 

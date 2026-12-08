@@ -290,17 +290,17 @@ bin/gitflow status --json | python3 -m json.tool   # valid JSON, adapter "text"
 
 **Done when**:
 
-- [ ] `test/self.bats`: `bin/gitflow status --json` at `$GITFLOW_ROOT` → `version.adapter="text"`, `version.current` = `cat VERSION` (works on a detached CI checkout)
-- [ ] `resolve.bats`: tags `vscode-v9.9.9` and `mcp-v9.9.9` do not change `resolve_current`
-- [ ] `install.bats`: a fixture tag list with `vscode-v9.9.9` still selects the highest `vX.Y.Z`; `make install` tree unchanged
-- [ ] `npm ci` leaves `git status --porcelain` empty
-- [ ] Gate check passes: `make check`
-- [ ] Test count: ≥ previous + ≥ 3
+- [x] `test/self.bats`: `bin/gitflow status --json` at `$GITFLOW_ROOT` → `version.adapter="text"`, `version.current` = `cat VERSION` (works on a detached CI checkout)
+- [x] `resolve.bats`: tags `vscode-v9.9.9` and `mcp-v9.9.9` do not change `resolve_current`
+- [x] `install.bats`: a fixture tag list with `vscode-v9.9.9` still selects the highest `vX.Y.Z`; `make install` tree unchanged
+- [x] `npm ci` leaves `git status --porcelain` empty
+- [x] Gate check passes: `make check`
+- [x] Test count: ≥ previous + ≥ 3
 
 **Tests**: integration
 **Gate**: full
 
-**Commit**: `chore: add npm workspaces and pin the toolkit's version adapter to text`
+**Commit**: `build: add npm workspaces and pin the toolkit's version adapter to text`
 
 ---
 
@@ -313,9 +313,9 @@ bin/gitflow status --json | python3 -m json.tool   # valid JSON, adapter "text"
 
 **Done when**:
 
-- [ ] Types match design Data Models; `WORK_BRANCH_NAME_PATTERN` exported
-- [ ] Error classes keep `name`, `exitCode`, `stderr`, partial `result`; `instanceof` works after bundling (tested)
-- [ ] Gate check passes: `npm test -w packages/client` and `npm run typecheck`
+- [x] Types match design Data Models; `WORK_BRANCH_NAME_PATTERN` exported
+- [x] Error classes keep `name`, `exitCode`, `stderr`, partial `result`; `instanceof` and `name` survive bundling: each class sets a literal `name` and fixes its prototype (tested on the sources; the bundled build is exercised by the extension in D3)
+- [x] Gate check passes: `npm test -w packages/client` and `npm run typecheck`
 
 **Tests**: unit
 **Gate**: pkg-quick
@@ -333,9 +333,9 @@ bin/gitflow status --json | python3 -m json.tool   # valid JSON, adapter "text"
 
 **Done when**:
 
-- [ ] Resolution order and `CliNotFoundError` (listing tried locations) covered
-- [ ] Windows cases simulated: `C:\Program Files\Git\cmd\git.exe` → `…\Git\bin\bash.exe`; `C:\Windows\System32\bash.exe` rejected; `BashNotFoundError`
-- [ ] Gate check passes: `npm test -w packages/client`
+- [x] Resolution order and `CliNotFoundError` (listing tried locations) covered
+- [x] Windows cases simulated: `C:\Program Files\Git\cmd\git.exe` → `…\Git\bin\bash.exe`; `C:\Windows\System32\bash.exe` rejected; `BashNotFoundError`
+- [x] Gate check passes: `npm test -w packages/client`
 
 **Tests**: unit
 **Gate**: pkg-quick
@@ -353,11 +353,11 @@ bin/gitflow status --json | python3 -m json.tool   # valid JSON, adapter "text"
 
 **Done when**:
 
-- [ ] Fake CLI records argv/env/cwd: arguments arrive verbatim (spaces, `;`, `$()` not interpreted); cwd with spaces works
-- [ ] `ok:false` exit 1 → `GitflowCommandError` with partial result; exit 2 → `GitflowUsageError`
-- [ ] Malformed/empty stdout, unknown `schemaVersion`, signal exit → `CliProtocolError`
-- [ ] Timeout → `CliTimeoutError`; abort → `CliAbortedError`; child killed
-- [ ] Gate check passes: `npm test -w packages/client`
+- [x] Fake CLI records argv/env/cwd: arguments arrive verbatim (spaces, `;`, `$()` not interpreted); cwd with spaces works
+- [x] `ok:false` exit 1 → `GitflowCommandError` with partial result; exit 2 → `GitflowUsageError`
+- [x] Malformed/empty stdout, unknown `schemaVersion`, signal exit → `CliProtocolError`
+- [x] Timeout → `CliTimeoutError`; abort → `CliAbortedError`; child killed
+- [x] Gate check passes: `npm test -w packages/client`
 
 **Tests**: unit
 **Gate**: pkg-quick
@@ -375,9 +375,9 @@ bin/gitflow status --json | python3 -m json.tool   # valid JSON, adapter "text"
 
 **Done when**:
 
-- [ ] `0.3.0` vs min `0.4.0` → `CliVersionError` naming both; `0.10.0` > `0.9.0`; garbage → `CliVersionError`
-- [ ] `--version` called once per path across many commands
-- [ ] Gate check passes: `npm test -w packages/client`
+- [x] `0.3.0` vs min `0.4.0` → `CliVersionError` naming both; `0.10.0` > `0.9.0`; garbage → `CliVersionError`
+- [x] `--version` called once per path across many commands
+- [x] Gate check passes: `npm test -w packages/client`
 
 **Tests**: unit
 **Gate**: pkg-quick
@@ -395,9 +395,9 @@ bin/gitflow status --json | python3 -m json.tool   # valid JSON, adapter "text"
 
 **Done when**:
 
-- [ ] `StartRequest` maps to argv (`release` + `bump:'major'` → `start release --major`; `version` → `--version X.Y.Z`; both → client-side `TypeError` before spawning)
-- [ ] Smoke: `status` then `start({type:'feat', name:'x'})` on a temp repo with `minCliVersion` override (develop still reports the previous version)
-- [ ] Gate check passes: `npm run check`
+- [x] `StartRequest` maps to argv (`release` + `bump:'major'` → `start release --major`; `version` → `--version X.Y.Z`; both → client-side `TypeError` before spawning)
+- [x] Smoke: `status` then `start({type:'feat', name:'x'})` on a temp repo with `minCliVersion` override (develop still reports the previous version)
+- [x] Gate check passes: `npm run check`
 
 **Tests**: unit + integration (smoke)
 **Gate**: pkg-full
@@ -415,9 +415,10 @@ bin/gitflow status --json | python3 -m json.tool   # valid JSON, adapter "text"
 
 **Done when**:
 
-- [ ] `check (ubuntu-latest)` and `check (macos-latest)` unchanged; `packages (ubuntu-latest)` green; Windows client tests run (smoke against real CLI via Git Bash — result recorded, to verify)
-- [ ] TESTING.md lists unit (vitest), ext-integration and the new gates
-- [ ] Gate check passes: `make check` and `npm run check`
+- [x] `check (ubuntu-latest)` and `check (macos-latest)` unchanged
+- [ ] `packages (ubuntu-latest)` green in CI; Windows client tests run (smoke against real CLI via Git Bash — result recorded, to verify): pending the first CI run of the pull request
+- [x] TESTING.md lists unit (vitest), ext-integration and the new gates
+- [x] Gate check passes: `make check` and `npm run check`
 
 **Tests**: none (CI config, docs)
 **Gate**: full + pkg-full
