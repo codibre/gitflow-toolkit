@@ -1,9 +1,280 @@
+import { GitflowClient, GitflowCommandError } from '@codibre/gitflow-toolkit-client';
 import * as vscode from 'vscode';
+import { targetRoot } from './actions';
+import type { CommandContext } from './commands/context';
+import { finish, sync, tag } from './commands/finish';
+import { openPullRequest, showActions } from './commands/navigation';
+import { startHotfix, startRelease, startWork } from './commands/start';
+import { type GitApiLike, GitWatcher } from './gitWatcher';
+import { RepositoryLock } from './lock';
+import { formatCommandEvent } from './output';
+import type { GitflowApi, Notifier, Prompter } from './ports';
+import { type Repository, RepositoryRegistry } from './repositories';
+import { clientOptions, readSettings, type Settings, statusTimeoutMs } from './settings';
+import { SetupErrorReporter } from './setupErrors';
+import { statusBarModel } from './statusBar';
+import { StatusStore } from './statusStore';
+import { actionsTree } from './views/actionsTree';
+import type { TreeNode } from './views/node';
+import { statusTree } from './views/statusTree';
+import { NodeTreeProvider } from './views/treeProvider';
+import { vscodeNotifier, vscodeOpener, vscodeProgress, vscodePrompter } from './vscodePorts';
 
-export function activate(context: vscode.ExtensionContext): void {
-  context.subscriptions.push(vscode.window.createOutputChannel('Gitflow'));
+/**
+ * Returned by `activate` for the extension host tests. Not a stable API.
+ */
+export interface GitflowExtensionApi {
+  /** Settles when the latest scan of the workspace folders has finished. */
+  ready(): Promise<void>;
+  repositories(): readonly Repository[];
+  statusTree(): TreeNode[];
+  actionsTree(): TreeNode[];
+  /** Replaces the prompts and notifications; undefined restores the editor's. */
+  overridePorts(ports: { prompter?: Prompter | undefined; notifier?: Notifier | undefined }): void;
+}
+
+export function activate(context: vscode.ExtensionContext): GitflowExtensionApi {
+  const output = vscode.window.createOutputChannel('Gitflow');
+  context.subscriptions.push(output);
+
+  let prompterOverride: Prompter | undefined;
+  let notifierOverride: Notifier | undefined;
+  const prompter: Prompter = {
+    pick: (items, options) => (prompterOverride ?? vscodePrompter).pick(items, options),
+    input: (options) => (prompterOverride ?? vscodePrompter).input(options),
+    confirm: (message, detail, action) => (prompterOverride ?? vscodePrompter).confirm(message, detail, action),
+  };
+  const notifier: Notifier = {
+    info: (message, ...actions) => (notifierOverride ?? vscodeNotifier).info(message, ...actions),
+    warn: (message, ...actions) => (notifierOverride ?? vscodeNotifier).warn(message, ...actions),
+    error: (message, ...actions) => (notifierOverride ?? vscodeNotifier).error(message, ...actions),
+  };
+  const setup = new SetupErrorReporter(notifier, vscodeOpener);
+
+  // The client is recreated when the settings change; everything else
+  // reaches it through `gitflow`.
+  const minCliVersion = readMinCliVersion(context.extension.packageJSON);
+  let settings: Settings = currentSettings();
+  let client = createClient();
+  const gitflow: GitflowApi = {
+    status: (cwd, options) => client.status(cwd, options),
+    start: (cwd, request, options) => client.start(cwd, request, options),
+    finish: (cwd, options) => client.finish(cwd, options),
+    sync: (cwd, options) => client.sync(cwd, options),
+    tag: (cwd, options) => client.tag(cwd, options),
+  };
+
+  const store = new StatusStore((root) => gitflow.status(root, { fetch: settings.statusFetch, timeoutMs: statusTimeoutMs(settings) }), {
+    onError: (error) => setup.report(error),
+  });
+  const registry = new RepositoryRegistry(async (folder) => {
+    try {
+      const status = await gitflow.status(folder, { timeoutMs: statusTimeoutMs(settings) });
+      store.set(status.repoRoot, status);
+      return status.repoRoot;
+    } catch (error) {
+      // A folder outside any repository fails with a command error (logged
+      // with the run); setup errors are reported once.
+      if (!setup.report(error) && !(error instanceof GitflowCommandError)) {
+        output.appendLine(`Cannot read the gitflow status of ${folder}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      return undefined;
+    }
+  });
+  context.subscriptions.push(store);
+
+  let scanning: Promise<unknown> = Promise.resolve();
+  const rescan = (): Promise<unknown> => {
+    const folders = (vscode.workspace.workspaceFolders ?? [])
+      .filter((folder) => folder.uri.scheme === 'file')
+      .map((folder) => folder.uri.fsPath);
+    scanning = registry.update(folders);
+    return scanning;
+  };
+
+  // Views and status bar.
+  const stateOf = (root: string) => store.get(root);
+  const statusView = new NodeTreeProvider(() => statusTree(registry.list(), stateOf));
+  const actionsView = new NodeTreeProvider(() => actionsTree(registry.list(), stateOf));
+  const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
+  statusBar.name = 'Gitflow';
+  const renderStatusBar = (): void => {
+    const model = statusBarModel(registry.list(), activeFilePath(), stateOf);
+    if (model === undefined) {
+      statusBar.hide();
+      return;
+    }
+    statusBar.text = model.text;
+    statusBar.tooltip = model.tooltip;
+    statusBar.command = { command: 'gitflow.showActions', title: 'Gitflow actions', arguments: [{ repoRoot: model.repoRoot }] };
+    statusBar.show();
+  };
+  const render = (): void => {
+    statusView.refresh();
+    actionsView.refresh();
+    renderStatusBar();
+  };
+  context.subscriptions.push(
+    statusView,
+    actionsView,
+    statusBar,
+    vscode.window.registerTreeDataProvider('gitflow.status', statusView),
+    vscode.window.registerTreeDataProvider('gitflow.actions', actionsView),
+    vscode.window.onDidChangeActiveTextEditor(renderStatusBar),
+  );
+
+  // Refresh on git state changes (debounced by the store).
+  let watcher: GitWatcher | undefined;
+  const watcherReady = gitApi().then((git) => {
+    watcher = new GitWatcher({
+      git,
+      repositories: () => registry.list().map((repository) => ({ root: repository.root, status: store.get(repository.root)?.status })),
+      watch: (target, onChange) => {
+        const fileWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(target.base), target.glob));
+        fileWatcher.onDidChange(onChange);
+        fileWatcher.onDidCreate(onChange);
+        fileWatcher.onDidDelete(onChange);
+        return fileWatcher;
+      },
+      onChange: (root) => store.refresh(root),
+    });
+    if (git === undefined) {
+      output.appendLine('The built-in Git extension is not available: watching the git directories instead.');
+    }
+    context.subscriptions.push(watcher);
+  });
+
+  context.subscriptions.push(
+    store.onDidChange(() => {
+      watcher?.update();
+      render();
+    }),
+    registry.onDidChange(() => {
+      const roots = new Set(registry.list().map((repository) => repository.root));
+      for (const root of store.roots()) {
+        if (!roots.has(root)) {
+          store.delete(root);
+        }
+      }
+      watcher?.update();
+      render();
+    }),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => void rescan()),
+    vscode.workspace.onDidSaveTextDocument((document) => {
+      const owner = registry.ownerOf(document.uri.fsPath);
+      if (owner !== undefined) {
+        store.refresh(owner.root);
+      }
+    }),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration('gitflow')) {
+        settings = currentSettings();
+        client = createClient();
+        setup.reset();
+        void rescan();
+      }
+    }),
+  );
+
+  // Commands.
+  const commandContext: CommandContext = {
+    gitflow,
+    registry,
+    store,
+    lock: new RepositoryLock(),
+    prompter,
+    notifier,
+    opener: vscodeOpener,
+    progress: vscodeProgress,
+    output,
+    setup,
+    pullRequests: new Map(),
+  };
+  const commands: Record<string, (target?: unknown) => unknown> = {
+    'gitflow.status.refresh': async (target) => {
+      const repository = registry.find(targetRoot(target) ?? '');
+      await (repository === undefined ? rescan() : store.refreshNow(repository.root));
+    },
+    'gitflow.start.work': startWork(commandContext),
+    'gitflow.start.release': startRelease(commandContext),
+    'gitflow.start.hotfix': startHotfix(commandContext),
+    'gitflow.finish': finish(commandContext),
+    'gitflow.sync': sync(commandContext),
+    'gitflow.tag': tag(commandContext),
+    'gitflow.openPullRequest': openPullRequest(commandContext),
+    'gitflow.showOutput': () => output.show(),
+    'gitflow.showActions': showActions(commandContext, (command, ...args) => Promise.resolve(vscode.commands.executeCommand(command, ...args))),
+  };
+  for (const [id, handler] of Object.entries(commands)) {
+    context.subscriptions.push(vscode.commands.registerCommand(id, handler));
+  }
+
+  render();
+  void rescan();
+
+  return {
+    ready: async () => {
+      await watcherReady;
+      let current: Promise<unknown>;
+      do {
+        current = scanning;
+        await current;
+      } while (current !== scanning);
+    },
+    repositories: () => registry.list(),
+    statusTree: () => statusTree(registry.list(), stateOf),
+    actionsTree: () => actionsTree(registry.list(), stateOf),
+    overridePorts: (ports) => {
+      prompterOverride = ports.prompter;
+      notifierOverride = ports.notifier;
+    },
+  };
+
+  function currentSettings(): Settings {
+    const configuration = vscode.workspace.getConfiguration('gitflow');
+    return readSettings((key) => configuration.get(key));
+  }
+
+  function createClient(): GitflowClient {
+    return new GitflowClient(
+      clientOptions(settings, {
+        minCliVersion,
+        env: process.env,
+        onCommand: (event) => formatCommandEvent(event).forEach((line) => output.appendLine(line)),
+      }),
+    );
+  }
 }
 
 export function deactivate(): void {
   // Everything is released through context.subscriptions.
+}
+
+function activeFilePath(): string | undefined {
+  const uri = vscode.window.activeTextEditor?.document.uri;
+  return uri?.scheme === 'file' ? uri.fsPath : undefined;
+}
+
+function readMinCliVersion(packageJson: unknown): string | undefined {
+  const value = (packageJson as { gitflowToolkit?: { minCliVersion?: unknown } } | undefined)?.gitflowToolkit?.minCliVersion;
+  return typeof value === 'string' ? value : undefined;
+}
+
+interface GitExtensionExports {
+  enabled?: boolean;
+  getAPI(version: 1): GitApiLike;
+}
+
+/** The built-in Git extension's API, or undefined when it is disabled or missing. */
+async function gitApi(): Promise<GitApiLike | undefined> {
+  try {
+    const extension = vscode.extensions.getExtension<GitExtensionExports>('vscode.git');
+    if (extension === undefined) {
+      return undefined;
+    }
+    const exports = extension.isActive ? extension.exports : await extension.activate();
+    return exports.enabled === false ? undefined : exports.getAPI(1);
+  } catch {
+    return undefined;
+  }
 }
