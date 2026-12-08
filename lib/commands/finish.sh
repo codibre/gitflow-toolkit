@@ -13,14 +13,12 @@ cmd_finish() {
 
   local branch version
   branch="$(git_current_branch)"
-  case "$branch" in
-    feat/?* | bugfix/?* | chore/?* | docs/?*)
-      finish_work "$branch"
-      return
-      ;;
-  esac
-  version="$(finish_branch_version "$branch")" ||
-    die "'finish' applies to release/X.Y.Z, hotfix/X.Y.Z and feat|bugfix|chore|docs/<name> branches (current: '${branch}')"
+  finish_assert_branch "$branch"
+  if finish_is_work_branch "$branch"; then
+    finish_work "$branch"
+    return
+  fi
+  version="$(finish_branch_version "$branch")"
 
   finish_publish "$GF_MAIN_BRANCH" "$branch" "chore(release): ${version}" "$(finish_pr_body "$version")" \
     "Reminder: merge this pull request with a merge commit, then run 'gitflow tag' on '${GF_MAIN_BRANCH}' and 'gitflow sync'."
@@ -53,6 +51,18 @@ finish_publish() {
   json_result_set pushed true
   pr_open "$base" "$branch" "$title" "$body"
   info "$reminder"
+}
+
+finish_is_work_branch() {
+  case "$1" in
+    feat/?* | bugfix/?* | chore/?* | docs/?*) return 0 ;;
+  esac
+  return 1
+}
+
+finish_assert_branch() {
+  finish_is_work_branch "$1" || finish_branch_version "$1" >/dev/null ||
+    die "'finish' applies to release/X.Y.Z, hotfix/X.Y.Z and feat|bugfix|chore|docs/<name> branches (current: '${1}')"
 }
 
 finish_branch_version() {
