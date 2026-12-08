@@ -72,7 +72,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Windows (Git for Windows bash) is informative until it has proven stable.
     continue-on-error: ${{ matrix.os == 'windows-latest' }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -97,3 +97,15 @@ jobs:
 
       - name: Lint, type-check and test
         run: npm run check
+
+      # The VS Code extension in the editor host: the stable release and the
+      # oldest one engines.vscode accepts. ubuntu-latest ships xvfb.
+      - name: Extension host tests (VS Code stable)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:integration -w packages/vscode
+
+      - name: Extension host tests (VS Code 1.85.0, engines.vscode minimum)
+        if: runner.os == 'Linux'
+        env:
+          VSCODE_TEST_VERSION: 1.85.0
+        run: xvfb-run -a node packages/vscode/out/test/integration/run.js
