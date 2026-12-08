@@ -10,6 +10,7 @@ import {
   GitflowUsageError,
 } from '../src/errors.js';
 import { runCommand, type RunCommandOptions } from '../src/exec.js';
+import { canonicalPath } from '../src/paths.js';
 import { BASH, envelope, FAKE_CLI, readLog, tempDir } from './fake.js';
 
 function options(env: Record<string, string>, overrides: Partial<RunCommandOptions> = {}): RunCommandOptions {
@@ -72,7 +73,8 @@ describe('runCommand', () => {
 
     const [run] = readLog(log);
     expect(run?.args).toEqual(['start', ...args, '--json']);
-    expect(run?.cwd).toBe(realpathSync(cwd));
+    // Git Bash prints $PWD as /c/...: compared in the form the client returns paths in.
+    expect(canonicalPath(run?.cwd ?? '')).toBe(process.platform === 'win32' ? realpathSync.native(cwd) : realpathSync(cwd));
     expect(existsSync(path.join(cwd, 'pwned'))).toBe(false);
   });
 
