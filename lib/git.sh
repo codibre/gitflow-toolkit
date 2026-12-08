@@ -12,16 +12,24 @@ git_assert_repo() {
 
   # Checked before detached HEAD: a rebase detaches HEAD and the
   # in-progress operation is the more useful message.
-  local marker operation
-  for marker in rebase-merge:rebase rebase-apply:rebase MERGE_HEAD:merge \
-    CHERRY_PICK_HEAD:cherry-pick REVERT_HEAD:revert BISECT_LOG:bisect; do
-    operation="${marker#*:}"
-    if [ -e "$(git rev-parse --git-path "${marker%%:*}")" ]; then
-      die "a ${operation} is in progress; finish or abort it first"
-    fi
-  done
+  local operation
+  operation="$(git_operation_in_progress)"
+  [ -z "$operation" ] || die "a ${operation} is in progress; finish or abort it first"
 
   git symbolic-ref --quiet HEAD >/dev/null || die "HEAD is detached; check out a branch first"
+}
+
+# Prints the operation in progress (rebase, merge, cherry-pick, revert or
+# bisect), or nothing.
+git_operation_in_progress() {
+  local marker
+  for marker in rebase-merge:rebase rebase-apply:rebase MERGE_HEAD:merge \
+    CHERRY_PICK_HEAD:cherry-pick REVERT_HEAD:revert BISECT_LOG:bisect; do
+    if [ -e "$(git rev-parse --git-path "${marker%%:*}")" ]; then
+      printf '%s\n' "${marker#*:}"
+      return 0
+    fi
+  done
 }
 
 git_assert_remote() {

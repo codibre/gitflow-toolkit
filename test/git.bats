@@ -91,6 +91,36 @@ conflict_on_feature_branch() {
   [ "$stderr" = "gitflow: error: a cherry-pick is in progress; finish or abort it first" ]
 }
 
+@test "git_operation_in_progress prints nothing when no operation runs" {
+  create_scenario
+
+  run_git_lib 'git_operation_in_progress'
+
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ -z "$stderr" ]
+}
+
+@test "git_operation_in_progress names the operation without failing" {
+  create_scenario
+  conflict_on_feature_branch
+  run git merge --quiet topic
+  [ "$status" -ne 0 ]
+
+  run_git_lib 'git_operation_in_progress'
+  [ "$status" -eq 0 ]
+  [ "$output" = merge ]
+
+  git merge --abort
+  git switch --quiet topic
+  run git rebase --quiet main
+  [ "$status" -ne 0 ]
+
+  run_git_lib 'git_operation_in_progress'
+  [ "$status" -eq 0 ]
+  [ "$output" = rebase ]
+}
+
 @test "git_assert_remote fails naming the missing remote" {
   create_scenario
 

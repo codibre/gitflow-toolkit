@@ -9,10 +9,11 @@ setup() {
 assert_overall_help() {
   [[ "$1" == *"usage: gitflow <command> [options]"* ]]
   local cmd
-  for cmd in start finish sync tag help; do
+  for cmd in start finish sync tag status help; do
     [[ "$1" == *"  ${cmd} "* ]]
   done
   [[ "$1" == *"-h, --help"* ]]
+  [[ "$1" == *"--json"* ]]
   [[ "$1" == *"--version"* ]]
   [[ "$1" == *"Run 'gitflow help <command>' or 'gitflow <command> --help' for details."* ]]
 }
@@ -133,6 +134,31 @@ assert_overall_help() {
   [ "$output" = "$expected" ]
 }
 
+@test "status help describes the read-only report, --fetch and --json" {
+  run --separate-stderr gitflow status --help
+
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  [[ "$output" == "usage: gitflow status [--fetch] [--json]"* ]]
+  [[ "$output" == *"--fetch"* ]]
+  [[ "$output" == *"--json"* ]]
+  [[ "$output" == *"never changes"* ]]
+
+  local expected="$output"
+  run --separate-stderr gitflow help status
+  [ "$status" -eq 0 ]
+  [ "$output" = "$expected" ]
+}
+
+@test "every command help mentions --json" {
+  local cmd
+  for cmd in start finish sync tag status; do
+    run --separate-stderr gitflow help "$cmd"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"--json"* ]] || { echo "no --json in $cmd"; return 1; }
+  done
+}
+
 @test "help help and help --help describe the help command" {
   run --separate-stderr gitflow help help
 
@@ -178,7 +204,7 @@ assert_overall_help() {
 
 @test "help text fits in 80 columns" {
   local cmd line
-  for cmd in '' start finish sync tag help; do
+  for cmd in '' start finish sync tag status help; do
     run --separate-stderr gitflow help ${cmd:+"$cmd"}
     [ "$status" -eq 0 ]
     while IFS= read -r line; do
