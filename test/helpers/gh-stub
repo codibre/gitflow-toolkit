@@ -2,6 +2,9 @@
 # Test double for the GitHub CLI. Symlink or copy it as `gh` into a
 # directory on PATH. Each call appends one line to $GH_STUB_LOG: the
 # arguments joined by tabs, with newlines inside an argument written as \n.
+# With $GH_STUB_ENV_LOG set, each call also appends its NO_COLOR and
+# GH_FORCE_TTY values there. `release view <tag>` succeeds only for the
+# tags listed (space-separated) in $GH_STUB_RELEASES.
 set -euo pipefail
 
 log_call() {
@@ -18,6 +21,9 @@ log_call() {
 }
 
 log_call "$@"
+if [ -n "${GH_STUB_ENV_LOG:-}" ]; then
+  printf 'NO_COLOR=%s GH_FORCE_TTY=%s\n' "${NO_COLOR-<unset>}" "${GH_FORCE_TTY-<unset>}" >>"$GH_STUB_ENV_LOG"
+fi
 
 case "${1:-} ${2:-}" in
   "auth status")
@@ -38,6 +44,22 @@ case "${1:-} ${2:-}" in
       exit "$GH_STUB_CREATE_STATUS"
     fi
     printf '%s\n' "${GH_STUB_CREATE_URL:-https://github.com/o/r/pull/1}"
+    ;;
+  "release view")
+    case " ${GH_STUB_RELEASES:-} " in
+      *" ${3:-} "*) printf '%s\n' "${3:-}" ;;
+      *)
+        printf 'release not found\n' >&2
+        exit 1
+        ;;
+    esac
+    ;;
+  "release create")
+    if [ "${GH_STUB_RELEASE_CREATE_STATUS:-0}" -ne 0 ]; then
+      printf 'gh-stub: release create failed\n' >&2
+      exit "$GH_STUB_RELEASE_CREATE_STATUS"
+    fi
+    printf 'https://github.com/o/r/releases/tag/%s\n' "${3:-}"
     ;;
   *)
     printf 'gh-stub: unexpected call: %s\n' "$*" >&2

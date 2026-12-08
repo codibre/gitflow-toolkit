@@ -91,6 +91,36 @@ conflict_on_feature_branch() {
   [ "$stderr" = "gitflow: error: a cherry-pick is in progress; finish or abort it first" ]
 }
 
+@test "git_operation_in_progress prints nothing when no operation runs" {
+  create_scenario
+
+  run_git_lib 'git_operation_in_progress'
+
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ -z "$stderr" ]
+}
+
+@test "git_operation_in_progress names the operation without failing" {
+  create_scenario
+  conflict_on_feature_branch
+  run git merge --quiet topic
+  [ "$status" -ne 0 ]
+
+  run_git_lib 'git_operation_in_progress'
+  [ "$status" -eq 0 ]
+  [ "$output" = merge ]
+
+  git merge --abort
+  git switch --quiet topic
+  run git rebase --quiet main
+  [ "$status" -ne 0 ]
+
+  run_git_lib 'git_operation_in_progress'
+  [ "$status" -eq 0 ]
+  [ "$output" = rebase ]
+}
+
 @test "git_assert_remote fails naming the missing remote" {
   create_scenario
 
@@ -167,6 +197,36 @@ conflict_on_feature_branch() {
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf 'hotfix\npruned\n1.0.0')" ]
   [ -z "$stderr" ]
+}
+
+@test "git_physical_dir prints the physical path of a directory" {
+  mkdir -p "${BATS_TEST_TMPDIR}/real dir/sub"
+  ln -s "${BATS_TEST_TMPDIR}/real dir" "${BATS_TEST_TMPDIR}/link"
+  expected="$(cd "${BATS_TEST_TMPDIR}/real dir/sub" && pwd -P)"
+
+  run_git_lib 'git_physical_dir "$1"' "${BATS_TEST_TMPDIR}/link/sub"
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "$expected" ]
+  [ -z "$stderr" ]
+}
+
+@test "git_physical_dir prints the Windows form where pwd -W works (MSYS)" {
+  mkdir "${BATS_TEST_TMPDIR}/repo"
+
+  # pwd -W is a builtin of MSYS bash only; stand in for it with a function.
+  run_git_lib 'pwd() { if [ "${1-}" = -W ]; then printf "C:/msys%s\n" "$(builtin pwd -P)"; else builtin pwd "$@"; fi; }; git_physical_dir "$1"' \
+    "${BATS_TEST_TMPDIR}/repo"
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "C:/msys$(cd "${BATS_TEST_TMPDIR}/repo" && pwd -P)" ]
+}
+
+@test "git_physical_dir fails on a missing directory" {
+  run_git_lib 'git_physical_dir "$1"' "${BATS_TEST_TMPDIR}/missing"
+
+  [ "$status" -ne 0 ]
+  [ -z "$output" ]
 }
 
 @test "git_current_branch prints the checked out branch" {

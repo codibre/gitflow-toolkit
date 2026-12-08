@@ -1,0 +1,224 @@
+{
+  "name": "gitflow-toolkit",
+  "displayName": "Gitflow Toolkit",
+  "description": "Start, finish, sync and tag gitflow branches from VS Code and Cursor with the gitflow-toolkit CLI.",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "codibre",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/codibre/gitflow-toolkit.git",
+    "directory": "packages/vscode"
+  },
+  "homepage": "https://github.com/codibre/gitflow-toolkit/tree/main/packages/vscode#readme",
+  "bugs": {
+    "url": "https://github.com/codibre/gitflow-toolkit/issues"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "SCM Providers",
+    "Other"
+  ],
+  "keywords": [
+    "gitflow",
+    "git",
+    "release",
+    "hotfix",
+    "pull request"
+  ],
+  "main": "./dist/extension.js",
+  "files": [
+    "dist/extension.js",
+    "dist/mcp.js",
+    "cli/**",
+    "media/**",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Gitflow runs the gitflow CLI and git in the workspace repositories."
+    },
+    "virtualWorkspaces": false
+  },
+  "gitflowToolkit": {
+    "minCliVersion": "0.4.0"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "gitflow",
+          "title": "Gitflow",
+          "icon": "media/gitflow.svg"
+        }
+      ]
+    },
+    "views": {
+      "gitflow": [
+        {
+          "id": "gitflow.status",
+          "name": "Status"
+        },
+        {
+          "id": "gitflow.actions",
+          "name": "Actions"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "gitflow.status",
+        "contents": "No git repository found in the workspace folders.\n[Refresh](command:gitflow.status.refresh)"
+      }
+    ],
+    "commands": [
+      {
+        "command": "gitflow.status.refresh",
+        "title": "Refresh Status",
+        "category": "Gitflow",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "gitflow.start.work",
+        "title": "Start Work Branch",
+        "category": "Gitflow",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "gitflow.start.release",
+        "title": "Start Release",
+        "category": "Gitflow",
+        "icon": "$(rocket)"
+      },
+      {
+        "command": "gitflow.start.hotfix",
+        "title": "Start Hotfix",
+        "category": "Gitflow",
+        "icon": "$(flame)"
+      },
+      {
+        "command": "gitflow.finish",
+        "title": "Finish Branch",
+        "category": "Gitflow",
+        "icon": "$(git-pull-request-create)"
+      },
+      {
+        "command": "gitflow.sync",
+        "title": "Sync Main Back",
+        "category": "Gitflow",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "gitflow.tag",
+        "title": "Tag Version",
+        "category": "Gitflow",
+        "icon": "$(tag)"
+      },
+      {
+        "command": "gitflow.openPullRequest",
+        "title": "Open Pull Request",
+        "category": "Gitflow",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "gitflow.showOutput",
+        "title": "Show Output",
+        "category": "Gitflow",
+        "icon": "$(output)"
+      },
+      {
+        "command": "gitflow.showActions",
+        "title": "Show Actions",
+        "category": "Gitflow",
+        "icon": "$(list-selection)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "gitflow.status.refresh",
+          "when": "view == gitflow.status || view == gitflow.actions",
+          "group": "navigation"
+        },
+        {
+          "command": "gitflow.showOutput",
+          "when": "view == gitflow.status || view == gitflow.actions",
+          "group": "navigation@9"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "gitflow.status.refresh",
+          "when": "view == gitflow.status && viewItem == gitflow.repository",
+          "group": "inline"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Gitflow",
+      "properties": {
+        "gitflow.cliPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Path to the `bin/gitflow` script to run. Empty: the CLI bundled with the extension, then the first `gitflow` found on `PATH`."
+        },
+        "gitflow.bashPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Path to the bash that runs the CLI. Windows only; empty: Git for Windows' `bash.exe`, found from `git` or the standard install locations."
+        },
+        "gitflow.statusFetch": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Fetch from the remote before every status refresh (`gitflow status --fetch`). Off: status uses local refs only."
+        },
+        "gitflow.timeoutSeconds": {
+          "type": "number",
+          "default": 120,
+          "minimum": 5,
+          "markdownDescription": "Seconds a gitflow command may run before it is stopped. Status refreshes use at most 30 seconds."
+        }
+      }
+    },
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "gitflow-toolkit.mcp",
+        "label": "Gitflow"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:integration": "node esbuild.mjs --tests && node out/test/integration/run.js",
+    "vscode:prepublish": "npm run build -w @codibre/gitflow-toolkit-client && npm run build && node scripts/copy-cli.mjs",
+    "package": "vsce package --no-dependencies && node scripts/check-vsix.mjs",
+    "test:package": "node esbuild.mjs --tests && node out/test/integration/runPackaged.js"
+  },
+  "devDependencies": {
+    "@codibre/gitflow-toolkit-client": "0.1.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@types/vscode": "~1.85.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "ovsx": "^1.4.0",
+    "yauzl": "^3.4.0"
+  }
+}

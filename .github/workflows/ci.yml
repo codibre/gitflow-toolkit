@@ -2,7 +2,10 @@ name: ci
 
 on:
   pull_request:
-    branches: [develop, main, "release/**", "hotfix/**"]
+    # Work branches are included so stacked pull requests (based on another
+    # feat/bugfix/chore/docs branch) also run the required checks.
+    branches:
+      [develop, main, "release/**", "hotfix/**", "feat/**", "bugfix/**", "chore/**", "docs/**"]
   push:
     branches: [develop, main]
 
@@ -59,3 +62,68 @@ jobs:
         env:
           GITFLOW_TEST_BASH: ${{ matrix.test_bash }}
         run: make test
+
+  packages:
+    name: packages (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    # Windows (Git for Windows bash) is informative until it has proven stable.
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Show tool versions
+        shell: bash
+        run: |
+          node --version
+          npm --version
+          bash --version | head -1
+          git --version
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Lint, type-check and test
+        run: npm run check
+
+      # The VS Code extension in the editor host: the stable release and the
+      # oldest one engines.vscode accepts. ubuntu-latest ships xvfb.
+      - name: Extension host tests (VS Code stable)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:integration -w packages/vscode
+
+      - name: Extension host tests (VS Code 1.85.0, engines.vscode minimum)
+        if: runner.os == 'Linux'
+        env:
+          VSCODE_TEST_VERSION: 1.85.0
+        run: xvfb-run -a node packages/vscode/out/test/integration/run.js
+
+      # The MCP server's npm tarball: the bundled server and CLI, contents
+      # allowlist, and both run.
+      - name: Package the MCP server
+        if: runner.os == 'Linux'
+        run: npm run package -w packages/mcp
+
+      # The .vsix with the bundled CLI: contents allowlist, and the bundled
+      # CLI runs and reports this checkout's VERSION.
+      - name: Package the extension
+        if: runner.os == 'Linux'
+        run: npm run package -w packages/vscode
+
+      # The packaged extension installed with VS Code's installer, without
+      # gitflow on PATH: it must run its bundled CLI.
+      - name: Installed package tests (VS Code stable)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:package -w packages/vscode

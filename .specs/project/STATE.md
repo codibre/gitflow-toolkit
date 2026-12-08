@@ -1,7 +1,7 @@
 # State
 
-**Last Updated:** 2026-12-01
-**Current Work:** cli-core delivered (PRs #1–#24, all merged into `develop`, CI green on Linux and macOS). Next: first release `0.1.0` with the toolkit's own flow, then Milestone 2.
+**Last Updated:** 2026-12-08
+**Current Work:** ide-integration implemented (D1–D5): D5 (`feat/mcp-server`) adds the MCP server (`packages/mcp`, `@codibre/gitflow-toolkit-mcp`, `mcp-v*` publish workflow) and its registration from the extension (VS Code 1.101+). First publishes of the extension and the MCP server wait for CLI 0.4.0 on `main`, the `codibre` Marketplace publisher, Open VSX namespace and npm organization, and the `VSCE_PAT`/`OVSX_PAT`/`NPM_TOKEN` secrets. Still to verify: Cursor (extension MCP registration and `.cursor/mcp.json`), the first workflow dry runs from the default branch. github-release implemented (`chore/github-release`, last of the stack): `release.yml` publishes the GitHub Release of each `vX.Y.Z` tag (`scripts/github-release.sh`), and a manual run backfills the missing ones; after merge, a maintainer runs it once by hand to create `v0.2.0`/`v0.3.0` and move "Latest" off `v0.1.0`.
 
 ---
 
@@ -91,6 +91,41 @@
 **Trade-off:** Per-task history lives in pull requests, not in the tree.
 **Impact:** Spec traceability points to test files instead of tasks.
 
+### AD-013: CLI JSON contract (2026-12-07)
+
+**Decision:** `start`, `finish`, `sync`, `tag` and `status` accept `--json` and then print exactly one JSON envelope (`schemaVersion`, `command`, `ok`, `exitCode`, `result`, `warnings`, `error`) on stdout; stdout is redirected to stderr for the run and the document goes out on fd 3 from the top-level `EXIT` trap. Within `schemaVersion` 1 fields may only be added. `result` is always an object (partial on failure).
+**Reason:** Integrations (IDE extension, MCP server) must not scrape human text nor re-implement the flow; temp files survive the `$(...)` subshells where `die`/`warn` run.
+**Trade-off:** JSON mode needs `mktemp` and `rm` besides git and bash; encoding is pure bash (no `jq`).
+**Impact:** `lib/json.sh`, hooks in `die`/`usage_error`/`warn`/`adapter_run`, result fields in each command, new `gitflow status`.
+
+### AD-014: npm workspaces for the TypeScript packages (2026-12-08)
+
+**Decision:** The editor integrations live under `packages/*` as npm workspaces (root `package.json` is `private`, dev tooling only: TypeScript 6.0, typescript-eslint, vitest). `.gitflow-toolkit` pins the toolkit's own `version_adapter=text`; `.gitignore` covers `node_modules/` and build outputs; `.gitattributes` keeps LF endings in every file bash reads (Git for Windows checkouts).
+**Reason:** One repository keeps the CLI and its wrappers on the same JSON contract; npm ships with Node, so contributors need no extra tool. Without the pin, auto-detection would find both `package.json` and `VERSION` and the toolkit's own release would fail.
+**Trade-off:** Contributors to the packages need Node.js 22.12+ (vitest 5); TypeScript stays on 6.0 until typescript-eslint supports 7.
+**Impact:** `make install` and `install.sh` are unchanged (they copy only `bin lib adapters VERSION LICENSE`); CI gains a `packages` job (Windows informative).
+
+### AD-015: Independent versioning of the CLI and the packages (2026-12-08)
+
+**Decision:** The CLI keeps `VERSION` and `vX.Y.Z` tags from its own flow; each package keeps its own `package.json` version, bumped in its own pull request, and is tagged `<package>-vX.Y.Z` on `main` by a maintainer. Each package declares `gitflowToolkit.minCliVersion`, enforced at runtime by the client.
+**Reason:** An extension fix must not force a CLI release and vice versa.
+**Trade-off:** A release that carries only package changes still bumps the CLI minor; package tags are pushed by hand (tags pushed with `GITHUB_TOKEN` do not start workflows).
+**Impact:** The resolver and `install.sh` ignore package tags (regression tests); `develop` reports the previous CLI version, so development builds and tests override `minCliVersion`.
+
+### AD-016: The extension bundles the CLI of its own commit (2026-12-08)
+
+**Decision:** `vsce package` copies `bin lib adapters VERSION LICENSE` of the checkout into the `.vsix` (`packages/vscode/cli/`); the extension runs it unless `gitflow.cliPath` is set, and falls back to `gitflow` on `PATH` only when there is no bundled copy. Activation restores the executable bits of the command and the adapters. The publish workflow (`vscode-v*` tags on `main`) refuses a bundled CLI older than `minCliVersion`.
+**Reason:** Users install one thing from the Marketplace or Open VSX and get a CLI that matches the extension; behavior does not depend on what is on the machine.
+**Trade-off:** A CLI fix reaches extension users only with a new extension release; a newer CLI on `PATH` is ignored unless configured.
+**Impact:** `copy-cli.mjs`, `check-vsix.mjs`, `bundledCli.ts`, `publish-vscode.yml` with `scripts/verify-package-release.sh vscode`; secrets `VSCE_PAT`/`OVSX_PAT` in the `marketplaces` environment.
+
+### AD-017: The MCP server is an npm package with the CLI of its commit (2026-12-08)
+
+**Decision:** `@codibre/gitflow-toolkit-mcp` is published to npm (`mcp-vX.Y.Z` tags on `main`, `npm publish --provenance`) as one esbuild bundle (`dist/bin.cjs`, no runtime dependencies) plus a copy of the CLI of the same commit (`cli/`), and exposes only the `gitflow-toolkit-mcp` bin. The server runs `--cli`, else `GITFLOW_CLI`, else the bundled CLI, else `gitflow` on `PATH`, and only inside its `--root` folders. The VS Code extension registers the same bundle (`dist/mcp.js`) through `vscode.lm.registerMcpServerDefinitionProvider` when the editor has it (VS Code 1.101+), run by the editor's own executable with `ELECTRON_RUN_AS_NODE=1`; `engines.vscode` stays `^1.85.0`.
+**Reason:** `npx -y @codibre/gitflow-toolkit-mcp` works with only git and bash, behaves like the extension (AD-016), and lets the publish workflow refuse a CLI older than `minCliVersion`; feature detection keeps older VS Code versions and other editors supported.
+**Trade-off:** The design first planned a package without the CLI; now a CLI fix reaches MCP users only with a new package release. The npm package carries the CLI files but installs no `gitflow` command, so AD-003 still holds for the CLI. Cursor's support for the registration API is unverified.
+**Impact:** `packages/mcp`, `publish-mcp.yml` (Environment `npm`, secret `NPM_TOKEN`), `scripts/verify-package-release.sh` shared by both publish workflows, `packages/vscode/src/mcp.ts` and `contributes.mcpServerDefinitionProviders`.
+
 ---
 
 ## Active Blockers
@@ -114,6 +149,13 @@ None.
 **Problem:** Rebase merge rewrites SHAs, so the stacked branch carries a duplicate of the base commit.
 **Solution:** GitHub skipped the already-applied patch when rebasing the stacked PR (#14–#16 over #13); retarget the PR to `develop` after the base merges.
 **Prevents:** Unnecessary waits between dependent PRs.
+
+### L-003: errexit is ignored inside functions called from a condition
+
+**Context:** `gitflow status` computes each field through a wrapper that tolerates failures.
+**Problem:** Calling the resolver from `if f; then` or `f || ...` disables `set -e` for everything `f` runs, even inside a subshell that sets `-e` again; `resolve_next` then went on after a failed `current="$(...)"` and reported a bogus "invalid version ''".
+**Solution:** Run the function in a `( set -e; ... )` subshell called as a plain command and read its status from a variable (`status_run` sets `STATUS_RC` and always returns 0).
+**Prevents:** Silent continuation after errors when reusing command functions as predicates.
 
 ---
 

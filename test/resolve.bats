@@ -139,6 +139,28 @@ add_tags() {
   [ -z "$stderr" ]
 }
 
+@test "resolve_current ignores package tags such as vscode-vX.Y.Z and mcp-vX.Y.Z" {
+  commit_version text 1.2.3
+  add_tags vscode-v9.9.9 mcp-v9.9.9
+
+  resolve resolve_current origin/develop
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "1.2.3" ]
+  [ -z "$stderr" ]
+}
+
+@test "resolve_current ignores package tags with an empty tag prefix" {
+  commit_version text 1.2.3
+  add_tags vscode-v9.9.9 mcp-v9.9.9
+
+  GF_TAG_PREFIX='' resolve resolve_current origin/develop
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "1.2.3" ]
+  [ -z "$stderr" ]
+}
+
 @test "resolve_current honours a custom tag prefix" {
   commit_version text 1.2.3
   add_tags v9.0.0 rel-2.0.0

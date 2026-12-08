@@ -28,7 +28,7 @@ with_gh_stub() {
 without_gh() {
   local bin="${BATS_TEST_TMPDIR}/no-gh-bin" tool
   mkdir -p "$bin"
-  for tool in git dirname readlink cat; do
+  for tool in git dirname readlink cat mktemp rm; do
     ln -s "$(command -v "$tool")" "${bin}/${tool}"
   done
   ! PATH="$bin" command -v gh >/dev/null
@@ -338,4 +338,116 @@ assert_work_pr_requested() {
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf '%s\n%s' "Pull request opened: https://github.com/o/r/pull/1" "$(work_reminder)")" ]
   assert_work_pr_requested docs/readme dev "docs: explain the flow" '- docs: explain the flow\n\nMerge with rebase.'
+}
+
+# JSON output (--json).
+
+@test "finish --json reports the pushed branch and the created pull request" {
+  start_branch release/1.5.0
+
+  with_gh_stub finish --json
+
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 1 ]
+  [ "$(json_value "$output" command)" = '"finish"' ]
+  [ "$(json_value "$output" result)" = '{"base":"main","head":"release/1.5.0","mergeMethod":"merge","pushed":true,"pullRequest":{"url":"https://github.com/o/r/pull/1","state":"created"},"compareUrl":null}' ]
+  [ "$stderr" = "$(printf '%s\n%s' "Pull request opened: https://github.com/o/r/pull/1" "$(reminder)")" ]
+  assert_finish_requested 1.5.0 release/1.5.0
+}
+
+@test "finish --json reports an existing pull request" {
+  start_branch release/1.5.0
+  export GH_STUB_EXISTING_URL="https://github.com/o/r/pull/7"
+
+  with_gh_stub finish --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" result.pullRequest)" = '{"url":"https://github.com/o/r/pull/7","state":"existing"}' ]
+  [ "$(json_value "$output" result.compareUrl)" = null ]
+}
+
+@test "finish --json on a work branch reports the rebase merge method" {
+  start_work_branch feat/x develop "feat(cli): add the thing"
+
+  with_gh_stub finish --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" result.base)" = '"develop"' ]
+  [ "$(json_value "$output" result.head)" = '"feat/x"' ]
+  [ "$(json_value "$output" result.mergeMethod)" = '"rebase"' ]
+  [ "$(json_value "$output" result.pushed)" = true ]
+}
+
+@test "finish --json without gh reports the compare URL on a GitHub remote" {
+  start_branch release/1.5.0
+  git push --quiet origin release/1.5.0
+  git remote set-url origin https://github.com/acme/app.git
+  git config --global "url.${SCENARIO_REMOTE}.pushInsteadOf" https://github.com/acme/app.git
+
+  without_gh finish --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" result.pullRequest)" = null ]
+  [ "$(json_value "$output" result.compareUrl)" = '"https://github.com/acme/app/compare/main...release/1.5.0?expand=1"' ]
+  [ "$stderr" = "$(printf '%s\n%s' "Open the pull request at: https://github.com/acme/app/compare/main...release/1.5.0?expand=1" "$(reminder)")" ]
+}
+
+@test "finish --json without gh on another host reports neither URL" {
+  start_branch release/1.5.0
+
+  without_gh finish --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" result.pullRequest)" = null ]
+  [ "$(json_value "$output" result.compareUrl)" = null ]
+}
+
+@test "finish --json reports the unauthenticated gh warning" {
+  start_branch release/1.5.0
+  export GH_STUB_AUTH_STATUS=1
+
+  with_gh_stub finish --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" warnings)" = "[\"gh is not authenticated; run 'gh auth login' to open pull requests automatically\"]" ]
+  [ "$(json_value "$output" result.pullRequest)" = null ]
+}
+
+@test "finish --json runs gh without color and strips a trailing CR from its URL" {
+  start_branch release/1.5.0
+  export GH_STUB_ENV_LOG="${BATS_TEST_TMPDIR}/gh-env.log"
+  export GH_FORCE_TTY=1
+  export GH_STUB_CREATE_URL=$'https://github.com/o/r/pull/9\r'
+
+  with_gh_stub finish --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" result.pullRequest.url)" = '"https://github.com/o/r/pull/9"' ]
+  [ "$(sort -u "$GH_STUB_ENV_LOG")" = "NO_COLOR=1 GH_FORCE_TTY=<unset>" ]
+}
+
+@test "finish without --json leaves the gh environment alone" {
+  start_branch release/1.5.0
+  unset NO_COLOR
+  export GH_STUB_ENV_LOG="${BATS_TEST_TMPDIR}/gh-env.log"
+  export GH_FORCE_TTY=1
+
+  with_gh_stub finish
+
+  [ "$status" -eq 0 ]
+  [ "$(sort -u "$GH_STUB_ENV_LOG")" = "NO_COLOR=<unset> GH_FORCE_TTY=1" ]
+}
+
+@test "finish --json after a failed push reports pushed false" {
+  start_branch release/1.5.0
+  git push --quiet origin release/1.5.0
+  git reset --quiet --hard develop
+  git commit --quiet --allow-empty -m "chore: diverge"
+
+  with_gh_stub finish --json
+
+  [ "$status" -eq 1 ]
+  [ "$(json_value "$output" result.pushed)" = false ]
+  [ "$(json_value "$output" result.head)" = '"release/1.5.0"' ]
+  [ "$(json_value "$output" error.message)" = "\"could not push 'release/1.5.0' to 'origin'\"" ]
 }

@@ -1,0 +1,12 @@
+# The CLI runs under bash, including Git for Windows bash: keep LF endings
+# in every file bash reads, whatever core.autocrlf says.
+bin/gitflow text eol=lf
+adapters/* text eol=lf
+*.sh text eol=lf
+*.bash text eol=lf
+*.bats text eol=lf
+VERSION text eol=lf
+# Shipped with the bundled CLI; copy-cli.mjs refuses CRLF in what it copies.
+LICENSE text eol=lf
+test/helpers/gh-stub text eol=lf
+packages/*/test/fixtures/* text eol=lf

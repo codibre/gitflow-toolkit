@@ -37,6 +37,15 @@ wants_help() {
   return 1
 }
 
+# True when --json appears among the arguments.
+wants_json() {
+  local arg
+  for arg in "$@"; do
+    [ "$arg" != --json ] || return 0
+  done
+  return 1
+}
+
 main() {
   if [ "$#" -eq 0 ]; then
     help_overall >&2
@@ -54,9 +63,20 @@ main() {
         # Help is answered before the command runs, so it needs no repository.
         if wants_help "$@"; then
           help_command "$cmd"
-        else
-          "cmd_${cmd}" "$@"
+          return
         fi
+        # --json is removed before the command sees its arguments; help
+        # ignores it and always prints text.
+        if wants_json "$@"; then
+          local arg
+          local -a args=()
+          for arg in "$@"; do
+            [ "$arg" = --json ] || args+=("$arg")
+          done
+          set -- ${args[@]+"${args[@]}"}
+          [ "$cmd" = help ] || json_begin "$cmd"
+        fi
+        "cmd_${cmd}" "$@"
       else
         usage_error "unknown command '${cmd}'"
       fi

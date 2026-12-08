@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // esbuild bundles the extension into one CommonJS file, so imports are
+    // resolved like a bundler does (the client is an ES module).
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
+    "rootDir": ".",
+    "noEmit": true,
+    "types": ["node", "vscode"]
+  },
+  "include": ["src", "test", "vitest.config.mts"]
+}

@@ -74,3 +74,92 @@ setup() {
   [ "$status" -eq 2 ]
   [[ "$stderr" == "gitflow: error: unknown command 'start;true'"* ]]
 }
+
+@test "--json on a failing command prints one JSON document with the error" {
+  create_scenario
+  git switch --quiet develop
+
+  run --separate-stderr gitflow finish --json
+
+  [ "$status" -eq 1 ]
+  [ "${#lines[@]}" -eq 1 ]
+  [ "$(json_value "$output" schemaVersion)" = 1 ]
+  [ "$(json_value "$output" command)" = '"finish"' ]
+  [ "$(json_value "$output" ok)" = false ]
+  [ "$(json_value "$output" exitCode)" = 1 ]
+  [ "$(json_value "$output" result)" = '{}' ]
+  [ "$(json_value "$output" warnings)" = '[]' ]
+  [ "$(json_value "$output" error.message)" = "\"'finish' applies to release/X.Y.Z, hotfix/X.Y.Z and feat|bugfix|chore|docs/<name> branches (current: 'develop')\"" ]
+  [ "$stderr" = "gitflow: error: 'finish' applies to release/X.Y.Z, hotfix/X.Y.Z and feat|bugfix|chore|docs/<name> branches (current: 'develop')" ]
+}
+
+@test "--json keeps the usage error exit code 2" {
+  run --separate-stderr gitflow start --json
+
+  [ "$status" -eq 2 ]
+  [ "$(json_value "$output" command)" = '"start"' ]
+  [ "$(json_value "$output" exitCode)" = 2 ]
+  [ "$(json_value "$output" error.message)" = '"missing type; accepted types: feat, bugfix, chore, docs, release, hotfix"' ]
+}
+
+@test "--json is not passed on to the command arguments" {
+  create_scenario
+
+  run --separate-stderr gitflow finish extra --json
+
+  [ "$status" -eq 2 ]
+  [ "$(json_value "$output" error.message)" = '"usage: gitflow finish"' ]
+
+  run --separate-stderr gitflow finish --json --json
+
+  [ "$status" -eq 1 ]
+  [ "${#lines[@]}" -eq 1 ]
+  [[ "$(json_text "$output" error.message)" == "'finish' applies to "* ]]
+}
+
+@test "--json reports an error raised inside a command substitution" {
+  create_scenario
+  printf '1.0.0\n' >VERSION
+
+  run --separate-stderr gitflow tag --json
+
+  [ "$status" -eq 1 ]
+  [ "${#lines[@]}" -eq 1 ]
+  [ "$(json_value "$output" error.message)" = "\"'VERSION' not found on 'HEAD'\"" ]
+  [ "$stderr" = "gitflow: error: 'VERSION' not found on 'HEAD'" ]
+}
+
+@test "--json reports the error printed by a version adapter" {
+  create_scenario
+  printf 'not-a-version\n' >VERSION
+  git add VERSION
+  git commit --quiet -m "chore: broken version"
+  git push --quiet origin main
+
+  run --separate-stderr gitflow tag --json
+
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == "gitflow: error: "*"expected a plain X.Y.Z version, found 'not-a-version'" ]]
+  [ "$(json_text "$output" error.message)" = "${stderr#gitflow: error: }" ]
+}
+
+@test "--help wins over --json and prints human help" {
+  run --separate-stderr gitflow start --help
+  local expected="$output"
+
+  run --separate-stderr gitflow start --help --json
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  [ "$output" = "$expected" ]
+
+  run --separate-stderr gitflow help start --json
+  [ "$status" -eq 0 ]
+  [ "$output" = "$expected" ]
+}
+
+@test "--version ignores --json" {
+  run --separate-stderr gitflow --version --json
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(cat "${GITFLOW_ROOT}/VERSION")" ]
+}

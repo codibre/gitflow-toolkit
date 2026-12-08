@@ -1,0 +1,81 @@
+# Gitflow Toolkit for VS Code and Cursor
+
+Start, finish, sync and tag [git-flow](https://nvie.com/posts/a-successful-git-branching-model/) branches without leaving the editor. The extension is a thin front end for the [gitflow-toolkit](https://github.com/codibre/gitflow-toolkit) CLI: every rule of the flow (branch names, bases, version bumps, pull requests) stays in the CLI, and the extension shows its results.
+
+The CLI comes bundled with the extension: you need only `git` and `bash`.
+
+## Features
+
+- **Status view** (Gitflow icon in the activity bar): for each repository in the workspace, the current branch and its type, working tree state, current version and version file, the next release, major release and hotfix versions, the open release and hotfixes, the remote, the GitHub CLI state and the gitflow CLI in use.
+- **Actions view**: start a work branch, release or hotfix, finish, sync and tag. An action that does not apply right now shows why in its tooltip; running it anyway lets the CLI explain.
+- **Status bar**: `branch type · version` of the repository of the active editor; click it for the list of actions.
+- **Command palette**: every action under the `Gitflow` category.
+- **Pull requests**: after `finish` or `sync`, open the pull request (or the compare page when the GitHub CLI is not available) from the notification.
+- **Multi-root workspaces**: one entry per repository; several folders of the same repository count once.
+- **Refresh on change**: the views follow branch switches, commits and fetches through VS Code's Git extension (or file watchers on the git directory when it is not available).
+
+Starting a release or hotfix, finishing and syncing ask for confirmation before they push. Every CLI run is logged in the **Gitflow** output channel (`Gitflow: Show Output`): arguments, duration, exit code and stderr, never the environment.
+
+<!-- Screenshots of the Status view, the Actions view and the status bar go here. -->
+
+## Commands
+
+| Command | CLI |
+| --- | --- |
+| Gitflow: Start Work Branch | `gitflow start feat\|bugfix\|chore\|docs <name>` |
+| Gitflow: Start Release | `gitflow start release [--major \| --version X.Y.Z]` |
+| Gitflow: Start Hotfix | `gitflow start hotfix` |
+| Gitflow: Finish Branch | `gitflow finish` |
+| Gitflow: Sync Main Back | `gitflow sync` |
+| Gitflow: Tag Version | `gitflow tag` |
+| Gitflow: Open Pull Request | the pull request (or compare page) of the last finish or sync |
+| Gitflow: Refresh Status | `gitflow status` |
+| Gitflow: Show Actions | the actions of one repository in a quick pick |
+| Gitflow: Show Output | the Gitflow output channel |
+
+See the [CLI documentation](https://github.com/codibre/gitflow-toolkit#usage) for what each command does and how to configure the flow per repository (`.gitflow-toolkit`).
+
+## Requirements
+
+- `git` 2.30 or later.
+- `bash`: any bash on macOS and Linux. On Windows, the bash of [Git for Windows](https://gitforwindows.org) (found from `git` on `PATH` or the standard install locations; WSL's `bash.exe` is not used). Set `gitflow.bashPath` if it lives elsewhere.
+- `node` or `python3` only for repositories whose version file needs them (`package.json`, `pyproject.toml`).
+- Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), authenticated, to open pull requests automatically.
+- A trusted workspace: the extension runs git and the CLI in your repositories, so it is disabled in Restricted Mode.
+
+## Which CLI runs
+
+1. `gitflow.cliPath`, when set.
+2. The CLI bundled with the extension: the CLI of the commit the extension was built from. Its version is shown in the Status view as `gitflow CLI: X.Y.Z (bundled)`.
+3. The first `gitflow` on `PATH`.
+
+The bundled CLI wins over a `gitflow` on `PATH`, even a newer one, so the behavior does not depend on the machine. To use your own installation (for example a CLI checkout under development), set `gitflow.cliPath` to its `bin/gitflow`. The extension refuses a CLI older than the minimum it supports and tells you how to update it.
+
+## AI assistants (MCP)
+
+On VS Code 1.101 or later the extension also registers the gitflow [MCP server](https://github.com/codibre/gitflow-toolkit/tree/main/packages/mcp#readme) as **Gitflow**, so Copilot agent mode can read the gitflow status and run `start`, `finish`, `sync` and `tag` as tools (`gitflow_status`, `gitflow_start`, `gitflow_finish`, `gitflow_sync`, `gitflow_tag`). The server ships inside the extension and runs with the editor's own Node.js; it uses the same CLI as the extension (`gitflow.cliPath`, else the bundled one) and may only run in the repositories of the workspace. Manage it with `MCP: List Servers`. The tools that push or open pull requests are marked destructive, so the editor asks before running them.
+
+Older VS Code versions and editors without this API skip the registration (whether Cursor implements it is not verified yet) and log it in the Gitflow output channel: configure the server by hand there, as the [MCP server README](https://github.com/codibre/gitflow-toolkit/tree/main/packages/mcp#readme) shows.
+
+## Settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `gitflow.cliPath` | empty | Path to the `bin/gitflow` script to run. Empty: the bundled CLI, then `gitflow` on `PATH`. |
+| `gitflow.bashPath` | empty | Windows only: the `bash.exe` that runs the CLI. Empty: Git for Windows' bash. |
+| `gitflow.statusFetch` | `false` | Fetch from the remote before every status refresh. Off: status uses local refs only and never prompts for credentials. |
+| `gitflow.timeoutSeconds` | `120` | Seconds a command may run before it is stopped (status refreshes use at most 30). |
+
+## Installing
+
+- **VS Code**: install **Gitflow Toolkit** (`codibre.gitflow-toolkit`) from the Extensions view or the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=codibre.gitflow-toolkit).
+- **Cursor, VSCodium and other editors using Open VSX**: install it from the Extensions view; it is published to [Open VSX](https://open-vsx.org/extension/codibre/gitflow-toolkit) too.
+- **From a `.vsix`**: download it from the [GitHub releases](https://github.com/codibre/gitflow-toolkit/releases) (tags `vscode-vX.Y.Z`) and run `Extensions: Install from VSIX...`, or `code --install-extension gitflow-toolkit-X.Y.Z.vsix` (`cursor --install-extension` in Cursor).
+
+## Issues and source
+
+The extension lives in [`packages/vscode`](https://github.com/codibre/gitflow-toolkit/tree/main/packages/vscode) of the gitflow-toolkit repository. Report problems in its [issue tracker](https://github.com/codibre/gitflow-toolkit/issues), with the Gitflow output channel when relevant.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,4 @@
+# The toolkit's own version lives in VERSION. The root package.json only
+# holds the npm workspace of packages/ and must not be picked as the
+# version file.
+version_adapter=text

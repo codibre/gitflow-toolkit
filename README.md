@@ -120,8 +120,11 @@ gitflow start hotfix
 gitflow finish
 gitflow sync
 gitflow tag
+gitflow status [--fetch]
 gitflow --version
 ```
+
+Add `--json` to any of `start`, `finish`, `sync`, `tag` or `status` to get the result as one JSON document on stdout (see [JSON output](#json-output)).
 
 Help: `gitflow help` (or `gitflow --help`) lists the commands; `gitflow help <command>` or `gitflow <command> --help` describes one command and its options.
 
@@ -153,6 +156,12 @@ Opens the back-merge pull request from `main` into `develop` (or into the open `
 
 On `main`: reads the version from the version file committed at `HEAD`, creates the annotated tag `<tag_prefix>X.Y.Z` (message `Release X.Y.Z`) and pushes it. Does nothing if the tag already points to `HEAD`; fails if it exists on another commit. Meant to run in CI after a release or hotfix is merged.
 
+### `gitflow status [--fetch]`
+
+Prints where the repository is in the flow: the current branch and its type, any rebase/merge/cherry-pick/revert/bisect in progress, whether the working tree is clean, the version in the working tree, the open `release/*` and `hotfix/*` branches, the versions `start release`, `start release --major` and `start hotfix` would create (computed by the same resolver), the remote, whether `gh` is installed and authenticated, and which commands can run now with the reason when they cannot.
+
+Read-only: never changes the repository, its refs or the remote. It reads only local refs; `--fetch` fetches the remote first (and fails like the other commands when the remote is unreachable). A value that cannot be computed (no or several version files, no remote, `develop` missing on the remote) is shown as `-` with a warning on stderr, and the command still exits `0`. The action hints are advisory: every command checks again when it runs.
+
 ### `gitflow --version`
 
 Prints the toolkit version.
@@ -177,6 +186,44 @@ gitflow finish                       # PR hotfix/1.5.1 -> main; merge commit
 gitflow tag                          # v1.5.1
 gitflow sync                         # back-merge into develop (or the open release/*)
 ```
+
+## JSON output
+
+For editors, scripts and AI assistants, `start`, `finish`, `sync`, `tag` and `status` accept `--json` anywhere after the command name. The command then prints exactly one JSON object on stdout and nothing else; every human message (info, warnings, errors, git and gh output) goes to stderr. Without `--json`, output and exit codes are unchanged. `--help` wins over `--json`, and `gitflow help` and `gitflow --version` always print text. The JSON is produced by bash itself: no `jq`, `node` or `python3` is needed.
+
+The document is an envelope:
+
+```json
+{"schemaVersion":1,"command":"finish","ok":true,"exitCode":0,"result":{"base":"main","head":"release/1.5.0","mergeMethod":"merge","pushed":true,"pullRequest":null,"compareUrl":"https://github.com/acme/app/compare/main...release/1.5.0?expand=1"},"warnings":["gh is not authenticated; run 'gh auth login' to open pull requests automatically"],"error":null}
+```
+
+| Field | Content |
+| --- | --- |
+| `schemaVersion` | `1` |
+| `command` | `start`, `finish`, `sync`, `tag` or `status` |
+| `ok` | `true` when the command succeeded |
+| `exitCode` | the process exit code: `0`, `1` (failure) or `2` (usage error) |
+| `result` | command-specific object (below); on failure it holds the fields already known, e.g. a release branch kept locally after a failed push |
+| `warnings` | the warning messages, without the `gitflow: warning: ` prefix |
+| `error` | `null`, or `{"message": ...}` with the text printed after `gitflow: error: ` |
+
+Results:
+
+| Command | `result` fields |
+| --- | --- |
+| `start` | `branch`, `type`, `base` (remote-tracking ref, e.g. `origin/develop`), `pushed`; for `release` and `hotfix` also `version` and `commit` (the bump commit) |
+| `finish` | `base` (target branch), `head`, `mergeMethod` (`merge` or `rebase`), `pushed`, `pullRequest` (`{"url", "state": "created" \| "existing"}` or `null`), `compareUrl` (the compare URL printed when `gh` is not available on a GitHub remote, else `null`) |
+| `sync` | `base` (target branch), `head`, `mergeMethod` (`merge`), `upToDate`, `pullRequest`, `compareUrl` |
+| `tag` | `tag`, `version`, `commit`, `created` and `pushed` (whether this run created and pushed the tag) |
+| `status` | `cliVersion`, `repoRoot`, `gitDir`, `gitCommonDir` (absolute paths), `branch` (`null` when detached), `branchType` (`feat`, `bugfix`, `chore`, `docs`, `release`, `hotfix`, `main`, `develop`, `other` or `detached`), `operation` (`rebase`, `merge`, `cherry-pick`, `revert`, `bisect` or `null`), `clean`, `config` (`mainBranch`, `developBranch`, `remote`, `tagPrefix`), `version` (`{"current", "file", "adapter"}` or `null`), `openRelease`, `openHotfixes`, `next` (`release`, `majorRelease`, `hotfix`, each `null` when unknown), `remote` (`{"name", "url", "webUrl"}` or `null`), `gh` (`installed`, `authenticated`), `actions` (`startWork`, `startRelease`, `startHotfix`, `finish`, `sync`, `tag`, each `{"available", "reason"}`) |
+
+Compatibility: within `schemaVersion` 1, fields may be added but are never removed or retyped, so clients must ignore unknown fields. A breaking change bumps `schemaVersion`. If the process is killed, stdout may be empty.
+
+## Editor integration
+
+The **Gitflow Toolkit** extension for VS Code and Cursor (`codibre.gitflow-toolkit`, on the Visual Studio Marketplace and Open VSX) runs these commands from the editor: a Status view with the branch, version and next versions of each repository, an Actions view, a status bar item and palette commands, with confirmation before anything is pushed. It bundles the CLI, so it needs only `git` and `bash`; it is a front end for `--json`, and every flow rule stays in the CLI. See [packages/vscode/README.md](packages/vscode/README.md).
+
+For AI assistants, the **MCP server** [`@codibre/gitflow-toolkit-mcp`](packages/mcp/README.md) exposes `gitflow_status`, `gitflow_start`, `gitflow_finish`, `gitflow_sync` and `gitflow_tag` as MCP tools (`npx -y @codibre/gitflow-toolkit-mcp`), restricted to the folders it is given, with the tools that push marked as destructive. The extension registers it automatically on VS Code 1.101 or later; [packages/mcp/README.md](packages/mcp/README.md) shows the configuration for Cursor, Claude Code and VS Code without the extension.
 
 ## Configuration
 
@@ -280,6 +327,42 @@ Notes:
 - Write tests first (TDD: red, green, refactor).
 - Use [Conventional Commits](https://www.conventionalcommits.org/).
 - Start from `develop` (`gitflow start feat <name>`) and open the pull request into `develop`; it is merged with rebase.
+- The TypeScript packages under `packages/` (npm workspaces; `packages/client` runs the CLI for the editor integrations, `packages/vscode` is the VS Code / Cursor extension, `packages/mcp` the MCP server) need Node.js 22.12 or later: run `npm ci && npm run build && npm run check` (lint, type-check and [vitest](https://vitest.dev) tests). The CLI itself never needs Node.js.
+- The extension's editor-host tests download VS Code and need a display: `xvfb-run -a npm run test:integration -w packages/vscode` on Linux. To try the extension from source, build and press F5 ("Run Extension") with `gitflow` on `PATH` or `gitflow.cliPath` set to this checkout's `bin/gitflow`.
+- `npm run package -w packages/vscode` builds the `.vsix` with this checkout's CLI bundled (`scripts/copy-cli.mjs`) and checks its contents (`scripts/check-vsix.mjs`); `xvfb-run -a npm run test:package -w packages/vscode` then installs it in VS Code and runs it without `gitflow` on `PATH`. The marketplace icon `media/icon.png` is rendered from `media/gitflow.svg` by `node packages/vscode/scripts/render-icon.mjs`.
+- `npm run package -w packages/mcp` builds the MCP server's npm tarball (the bundled `dist/bin.cjs` and this checkout's CLI) and checks it (`packages/mcp/scripts/check-pack.mjs`).
+
+## Releases
+
+- The CLI is versioned by `VERSION` and tagged `vX.Y.Z` by its own flow: `gitflow start release` or `gitflow start hotfix`, then [release.yml](.github/workflows/release.yml) runs `gitflow tag`, publishes the GitHub Release and runs `gitflow sync` once the branch reaches `main`. Release and hotfix branches bump only `VERSION`: `.gitflow-toolkit` pins `version_adapter=text`, so the root `package.json` is never taken as the version file.
+- The GitHub Release `vX.Y.Z` ([scripts/github-release.sh](scripts/github-release.sh)) is titled with the tag, has notes generated by GitHub since the previous `vX.Y.Z` tag, and is marked "Latest" only when it is the highest `vX.Y.Z` tag; package tags never count. An existing release is left unchanged, so re-running the job is safe and completes a run that failed after tagging.
+- A manual run (Actions → release → Run workflow, on `main`) also backfills: it creates the missing GitHub Release of every `vX.Y.Z` tag, oldest first, and changes nothing when every tag already has one.
+- Each package keeps its own `version` in its `package.json`, bumped in its own pull request into `develop`, and is tagged `<package>-vX.Y.Z` (e.g. `vscode-v1.0.0`, `mcp-v1.0.0`) on a `main` commit by a maintainer. The CLI's version resolution and `install.sh` ignore these tags.
+- Each package declares the oldest CLI it supports in `gitflowToolkit.minCliVersion`; the client refuses an older CLI at runtime.
+
+Publishing the VS Code extension ([publish-vscode.yml](.github/workflows/publish-vscode.yml)):
+
+1. Bump `version` in `packages/vscode/package.json` and add a `packages/vscode/CHANGELOG.md` entry in a pull request into `develop`; it reaches `main` with the next CLI release or hotfix.
+2. On `main`, tag that commit and push the tag: `git tag vscode-vX.Y.Z <commit> && git push origin vscode-vX.Y.Z`.
+3. The workflow checks that `X.Y.Z` is the package version, that the commit is on `main` and that the bundled CLI (`VERSION` of that commit) is at least `minCliVersion`; it then runs the package checks, builds the `.vsix` once and publishes that file to the Visual Studio Marketplace (`vsce`) and Open VSX (`ovsx`), and attaches it to a GitHub release `vscode-vX.Y.Z` (not marked as latest). Re-running it skips what is already published.
+4. A manual run (Actions → publish-vscode → Run workflow) with `publish` unchecked is a dry run from any branch: it builds the `.vsix` and uploads it as a workflow artifact only.
+
+The publish job runs in the GitHub Environment `marketplaces` (Settings → Environments; restrict it to `vscode-v*` tags and add required reviewers), which holds two secrets:
+
+| Secret | What |
+| --- | --- |
+| `VSCE_PAT` | Azure DevOps personal access token with the **Marketplace → Manage** scope, from an account that is a member of the `codibre` publisher on the Visual Studio Marketplace |
+| `OVSX_PAT` | Open VSX access token of an account that owns or is a member of the `codibre` namespace (create it with `npx ovsx create-namespace codibre` once, after signing the Eclipse publisher agreement) |
+
+A missing secret fails its step with a message naming it; the other marketplace is still attempted.
+
+Publishing the MCP server ([publish-mcp.yml](.github/workflows/publish-mcp.yml)) follows the same steps with `packages/mcp/package.json`, `packages/mcp/CHANGELOG.md` and `mcp-vX.Y.Z` tags: the workflow runs the same checks, builds the npm tarball once (`npm run package -w packages/mcp`: the bundled server and this commit's CLI), runs `npm publish --dry-run`, then publishes that tarball to npm with provenance (`npm publish --access public --provenance`) and attaches it to a GitHub release `mcp-vX.Y.Z` (not marked as latest). A manual run with `publish` unchecked is a dry run. The publish job runs in the GitHub Environment `npm` (restrict it to `mcp-v*` tags and add required reviewers), which holds one secret:
+
+| Secret | What |
+| --- | --- |
+| `NPM_TOKEN` | npm granular access token with read and write access to `@codibre/gitflow-toolkit-mcp` (or the `@codibre` scope), from an account that may publish to the `codibre` npm organization; the first publish of a new package needs a token allowed to create packages in the scope |
+
+A missing `NPM_TOKEN` fails the publish step naming it.
 
 ## License
 

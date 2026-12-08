@@ -22,11 +22,13 @@ Commands:
   finish   Push the current branch and open its pull request
   sync     Open the back-merge pull request from main
   tag      Tag main with the version of its committed version file
+  status   Show the branch, versions and remote state of the repository
   help     Show help for gitflow or for one command
 
 Options:
   -h, --help   Show this help
   --version    Print the toolkit version
+  --json       After a command: print its result as one JSON document
 
 Run 'gitflow help <command>' or 'gitflow <command> --help' for details.
 EOF_HELP
@@ -38,6 +40,7 @@ help_command() {
     finish) help_finish ;;
     sync) help_sync ;;
     tag) help_tag ;;
+    status) help_status ;;
     help) help_help ;;
     *) usage_error "unknown command '$1'" ;;
   esac
@@ -71,6 +74,9 @@ repository with the configured remote and a clean working tree.
 
 Configuration (.gitflow-toolkit): main_branch, develop_branch, remote,
 tag_prefix, version_adapter, version_file.
+
+With --json, print the result as one JSON document on stdout; messages
+go to stderr.
 EOF_HELP
 }
 
@@ -92,6 +98,9 @@ tree. The toolkit never merges: merging is up to you.
 Uses an authenticated gh when available and prints the pull request URL
 (or the one already open). Without gh, prints the compare URL (GitHub
 remotes) or the source and target branches instead.
+
+With --json, print the result as one JSON document on stdout; messages
+go to stderr.
 EOF_HELP
 }
 
@@ -105,6 +114,9 @@ or into develop when no release is open. Merge it with a merge commit.
 Prints that nothing needs syncing when the target already contains main.
 Works only with remote refs and never pushes, so it runs from any branch.
 Same gh fallback as 'gitflow finish'.
+
+With --json, print the result as one JSON document on stdout; messages
+go to stderr.
 EOF_HELP
 }
 
@@ -118,6 +130,27 @@ the annotated tag <tag_prefix>X.Y.Z (message "Release X.Y.Z") and push it.
 Idempotent: does nothing if the tag already points to HEAD; fails if it
 exists on another commit. Meant to run in CI after a release or hotfix
 pull request is merged.
+
+With --json, print the result as one JSON document on stdout; messages
+go to stderr.
+EOF_HELP
+}
+
+help_status() {
+  cat <<'EOF_HELP'
+usage: gitflow status [--fetch] [--json]
+
+Show where the repository is in the flow: current branch and its type,
+operation in progress, working tree state, version file, open release and
+hotfix branches, the versions 'start release', 'start release --major' and
+'start hotfix' would create, the remote, the GitHub CLI state and which
+commands can run now (a hint: each command checks again when it runs).
+
+Read-only: never changes the repository, its refs or the remote. Values
+that cannot be computed are shown as '-' with a warning on stderr.
+
+  --fetch  Fetch the remote first; by default only local refs are read
+  --json   Print the report as one JSON document on stdout
 EOF_HELP
 }
 
