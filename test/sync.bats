@@ -200,3 +200,32 @@ push_remote_branch() {
   [ "$stderr" = "gitflow: error: usage: gitflow sync" ]
   [ ! -e "$GH_STUB_LOG" ]
 }
+
+@test "sync --json with nothing to sync reports upToDate" {
+  run --separate-stderr gitflow sync --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" command)" = '"sync"' ]
+  [ "$(json_value "$output" result)" = '{"base":"develop","head":"main","mergeMethod":"merge","upToDate":true,"pullRequest":null,"compareUrl":null}' ]
+  [ "$stderr" = "Nothing to sync: 'develop' already contains 'main'." ]
+}
+
+@test "sync --json reports the back-merge pull request" {
+  push_commit main hotfix
+  push_remote_branch develop release/1.5.0
+
+  run --separate-stderr gitflow sync --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" result)" = '{"base":"release/1.5.0","head":"main","mergeMethod":"merge","upToDate":false,"pullRequest":{"url":"https://github.com/o/r/pull/1","state":"created"},"compareUrl":null}' ]
+}
+
+@test "sync --json with two open releases reports the error" {
+  push_remote_branch develop release/1.5.0
+  push_remote_branch develop release/1.6.0
+
+  run --separate-stderr gitflow sync --json
+
+  [ "$status" -eq 1 ]
+  [ "$(json_value "$output" error.message)" = '"more than one release branch is open: release/1.5.0 release/1.6.0"' ]
+}

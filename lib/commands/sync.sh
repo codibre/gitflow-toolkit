@@ -15,11 +15,17 @@ cmd_sync() {
   git_remote_branch_exists "$GF_MAIN_BRANCH" ||
     die "branch '${remote}/${GF_MAIN_BRANCH}' not found on '${remote}'"
   target="$(sync_target)"
+  json_result_set base "$(json_str "$target")"
+  json_result_set head "$(json_str "$GF_MAIN_BRANCH")"
+  json_result_set mergeMethod '"merge"'
 
   if [ "$(git rev-list --count "${remote}/${target}..${remote}/${GF_MAIN_BRANCH}")" -eq 0 ]; then
     info "Nothing to sync: '${target}' already contains '${GF_MAIN_BRANCH}'."
+    json_result_set upToDate true
+    pr_result '' '' ''
     return 0
   fi
+  json_result_set upToDate false
 
   pr_open "$target" "$GF_MAIN_BRANCH" \
     "chore(release): back-merge ${GF_MAIN_BRANCH} into ${target}" \

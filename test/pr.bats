@@ -19,7 +19,7 @@ run_pr_open() {
   shift
   test_bash="$(command -v "${GITFLOW_TEST_BASH:-bash}")"
   run --separate-stderr "$test_bash" -c \
-    'set -euo pipefail; PATH="$1"; shift; . "$GITFLOW_ROOT/lib/core.sh"; . "$GITFLOW_ROOT/lib/git.sh"; . "$GITFLOW_ROOT/lib/pr.sh"; pr_open "$@"' \
+    'set -euo pipefail; PATH="$1"; shift; . "$GITFLOW_ROOT/lib/core.sh"; . "$GITFLOW_ROOT/lib/json.sh"; . "$GITFLOW_ROOT/lib/git.sh"; . "$GITFLOW_ROOT/lib/pr.sh"; pr_open "$@"' \
     _ "$path" "$@"
 }
 
