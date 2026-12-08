@@ -10,7 +10,7 @@ describe('roots', () => {
   let other: string;
 
   beforeEach(() => {
-    base = realpathSync(mkdtempSync(path.join(tmpdir(), 'gitflow-mcp-roots-')));
+    base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'gitflow-mcp-roots-')));
     repo = path.join(base, 'repo');
     other = path.join(base, 'other');
     mkdirSync(path.join(repo, 'packages', 'app'), { recursive: true });
