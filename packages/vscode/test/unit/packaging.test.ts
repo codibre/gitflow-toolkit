@@ -14,6 +14,7 @@ interface Manifest {
   version: string;
   files?: string[];
   scripts: Record<string, string>;
+  icon?: string;
   gitflowToolkit: { minCliVersion: string };
 }
 
@@ -110,7 +111,7 @@ describe('copy-cli', () => {
 
 describe('extension package manifest', () => {
   it('packages only the bundle, the CLI copy, media and the docs', () => {
-    expect(manifest.files).toEqual(['dist/extension.js', 'cli/**', 'media/**', 'LICENSE']);
+    expect(manifest.files).toEqual(['dist/extension.js', 'cli/**', 'media/**', 'README.md', 'CHANGELOG.md', 'LICENSE']);
   });
 
   it('bundles the CLI of the checkout before every vsce package or publish', () => {
@@ -123,4 +124,13 @@ describe('extension package manifest', () => {
   it('carries the repository LICENSE', () => {
     expect(readFileSync(path.join(packageRoot, 'LICENSE'), 'utf8')).toBe(readFileSync(path.resolve(packageRoot, '../../LICENSE'), 'utf8'));
   });
+
+  it('has a README, a CHANGELOG and an icon rendered from media/gitflow.svg', () => {
+    expect(manifest.icon).toBe('media/icon.png');
+    for (const file of ['README.md', 'CHANGELOG.md']) {
+      expect(existsSync(path.join(packageRoot, file)), file).toBe(true);
+    }
+    const check = spawnSync(process.execPath, [path.join(packageRoot, 'scripts/render-icon.mjs'), '--check'], { encoding: 'utf8' });
+    expect(check.status, check.stderr).toBe(0);
+  }, 30_000);
 });

@@ -219,6 +219,10 @@ Results:
 
 Compatibility: within `schemaVersion` 1, fields may be added but are never removed or retyped, so clients must ignore unknown fields. A breaking change bumps `schemaVersion`. If the process is killed, stdout may be empty.
 
+## Editor integration
+
+The **Gitflow Toolkit** extension for VS Code and Cursor (`codibre.gitflow-toolkit`, on the Visual Studio Marketplace and Open VSX) runs these commands from the editor: a Status view with the branch, version and next versions of each repository, an Actions view, a status bar item and palette commands, with confirmation before anything is pushed. It bundles the CLI, so it needs only `git` and `bash`; it is a front end for `--json`, and every flow rule stays in the CLI. See [packages/vscode/README.md](packages/vscode/README.md).
+
 ## Configuration
 
 An optional `.gitflow-toolkit` file at the repository root overrides the defaults:
@@ -323,6 +327,7 @@ Notes:
 - Start from `develop` (`gitflow start feat <name>`) and open the pull request into `develop`; it is merged with rebase.
 - The TypeScript packages under `packages/` (npm workspaces; `packages/client` runs the CLI for the editor integrations, `packages/vscode` is the VS Code / Cursor extension) need Node.js 22.12 or later: run `npm ci && npm run build && npm run check` (lint, type-check and [vitest](https://vitest.dev) tests). The CLI itself never needs Node.js.
 - The extension's editor-host tests download VS Code and need a display: `xvfb-run -a npm run test:integration -w packages/vscode` on Linux. To try the extension from source, build and press F5 ("Run Extension") with `gitflow` on `PATH` or `gitflow.cliPath` set to this checkout's `bin/gitflow`.
+- `npm run package -w packages/vscode` builds the `.vsix` with this checkout's CLI bundled (`scripts/copy-cli.mjs`) and checks its contents (`scripts/check-vsix.mjs`); `xvfb-run -a npm run test:package -w packages/vscode` then installs it in VS Code and runs it without `gitflow` on `PATH`. The marketplace icon `media/icon.png` is rendered from `media/gitflow.svg` by `node packages/vscode/scripts/render-icon.mjs`.
 
 ## Releases
 
