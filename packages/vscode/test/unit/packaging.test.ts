@@ -110,8 +110,8 @@ describe('copy-cli', () => {
 });
 
 describe('extension package manifest', () => {
-  it('packages only the bundle, the CLI copy, media and the docs', () => {
-    expect(manifest.files).toEqual(['dist/extension.js', 'cli/**', 'media/**', 'README.md', 'CHANGELOG.md', 'LICENSE']);
+  it('packages only the bundles (extension and MCP server), the CLI copy, media and the docs', () => {
+    expect(manifest.files).toEqual(['dist/extension.js', 'dist/mcp.js', 'cli/**', 'media/**', 'README.md', 'CHANGELOG.md', 'LICENSE']);
   });
 
   it('bundles the CLI of the checkout before every vsce package or publish', () => {

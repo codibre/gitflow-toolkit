@@ -15,6 +15,7 @@ import yauzl from 'yauzl';
 const REQUIRED = [
   'extension/package.json',
   'extension/dist/extension.js',
+  'extension/dist/mcp.js',
   'extension/cli/bin/gitflow',
   'extension/cli/VERSION',
   'extension/cli/LICENSE',

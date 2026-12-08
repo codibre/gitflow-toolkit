@@ -8,6 +8,7 @@ import { openPullRequest, showActions } from './commands/navigation';
 import { startHotfix, startRelease, startWork } from './commands/start';
 import { type GitApiLike, GitWatcher } from './gitWatcher';
 import { RepositoryLock } from './lock';
+import { mcpApi, registerMcpServer } from './mcp';
 import { formatCommandEvent } from './output';
 import type { GitflowApi, Notifier, Prompter } from './ports';
 import { type Repository, RepositoryRegistry } from './repositories';
@@ -30,6 +31,8 @@ export interface GitflowExtensionApi {
   repositories(): readonly Repository[];
   statusTree(): TreeNode[];
   actionsTree(): TreeNode[];
+  /** Definitions of the registered MCP server; undefined when the editor has no MCP API. */
+  mcpServerDefinitions(): Promise<object[]> | undefined;
   /** Replaces the prompts and notifications; undefined restores the editor's. */
   overridePorts(ports: { prompter?: Prompter | undefined; notifier?: Notifier | undefined }): void;
 }
@@ -179,6 +182,30 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
     }),
   );
 
+  // The MCP server for the editor's AI assistant (VS Code 1.101+), run with
+  // the CLI and the repositories the extension uses.
+  const mcpChanged = new vscode.EventEmitter<void>();
+  const mcp = registerMcpServer(mcpApi(vscode), {
+    extensionPath: context.extensionPath,
+    version: String((context.extension.packageJSON as { version?: unknown }).version),
+    execPath: process.execPath,
+    cli: () => settings.cliPath ?? bundledCliPath,
+    bash: () => settings.bashPath,
+    roots: () => registry.list().map((repository) => repository.root),
+    onDidChange: (listener) => mcpChanged.event(listener),
+    log: (line) => output.appendLine(line),
+  });
+  context.subscriptions.push(
+    mcpChanged,
+    ...(mcp === undefined ? [] : [mcp]),
+    registry.onDidChange(() => mcpChanged.fire()),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration('gitflow.cliPath') || event.affectsConfiguration('gitflow.bashPath')) {
+        mcpChanged.fire();
+      }
+    }),
+  );
+
   // Commands.
   const commandContext: CommandContext = {
     gitflow,
@@ -227,6 +254,7 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
     repositories: () => registry.list(),
     statusTree: () => statusTree(registry.list(), stateOf, cli),
     actionsTree: () => actionsTree(registry.list(), stateOf),
+    mcpServerDefinitions: () => (mcp === undefined ? undefined : Promise.resolve(mcp.provider.provideMcpServerDefinitions(undefined))),
     overridePorts: (ports) => {
       prompterOverride = ports.prompter;
       notifierOverride = ports.notifier;
