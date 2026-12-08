@@ -12,7 +12,8 @@ set -u
 
 if [ -n "${FAKE_GITFLOW_LOG:-}" ]; then
   {
-    printf 'cwd=%s\n' "$PWD"
+    # The Windows form under Git Bash (MSYS builtin pwd -W), as the CLI prints paths.
+    printf 'cwd=%s\n' "$(pwd -W 2>/dev/null || pwd -P)"
     printf 'GIT_TERMINAL_PROMPT=%s\n' "${GIT_TERMINAL_PROMPT-<unset>}"
     for arg in "$@"; do
       printf 'arg=%s\n' "$arg"
