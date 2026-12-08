@@ -55,6 +55,17 @@ git_fetch() {
   git fetch --prune --tags --quiet "$remote" || die "could not fetch from '${remote}'"
 }
 
+# The physical path of directory $1 in the form git prints paths. Under Git
+# for Windows bash (MSYS2/Cygwin) that is the Windows form (C:/x, from the
+# MSYS builtin `pwd -W`), not an MSYS path such as /c/x or a mount such as
+# /tmp/x that Windows programs cannot read; elsewhere `pwd -P`.
+git_physical_dir() {
+  (
+    cd "$1" || exit 1
+    pwd -W 2>/dev/null || pwd -P
+  )
+}
+
 git_current_branch() {
   git symbolic-ref --quiet --short HEAD
 }
