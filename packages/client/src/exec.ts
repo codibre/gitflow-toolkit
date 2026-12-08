@@ -1,4 +1,4 @@
-import { type ChildProcess, execFile, type ExecFileException, type ExecFileOptionsWithStringEncoding } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { toBashScriptPath } from './bash.js';
 import {
   CliAbortedError,
@@ -29,22 +29,36 @@ export interface ProcessOutput {
   signal: NodeJS.Signals | null;
 }
 
-type ExecFileCallback = (error: ExecFileException | null, stdout: string, stderr: string) => void;
+/** What runCli asks the runtime to start: spawn's options, passed through as given. */
+export interface SpawnRequest {
+  cwd?: string | undefined;
+  env: NodeJS.ProcessEnv;
+  windowsHide: boolean;
+  /** POSIX: the CLI gets its own process group, so a timeout or abort also stops git and gh. */
+  detached: boolean;
+  /** Windows: the command line is built here, with the quoting bash's runtime reads. */
+  windowsVerbatimArguments: boolean;
+  /** Windows: the program name at the start of the command line (libuv puts args[0] there). */
+  argv0?: string | undefined;
+}
 
 /** How runCli starts and stops processes; replaced in tests. */
 export interface ProcessRuntime {
   platform: NodeJS.Platform;
   /** The caller's own environment (where taskkill.exe is looked up). */
   env: Record<string, string | undefined>;
-  execFile(file: string, args: readonly string[], options: ExecFileOptionsWithStringEncoding, callback: ExecFileCallback): ChildProcess;
+  /** child_process.spawn (no shell) with stdin ignored and stdout/stderr piped. */
+  spawn(file: string, args: readonly string[], options: SpawnRequest): ChildProcess;
   /** process.kill: a negative pid signals the process group. */
   kill(pid: number, signal: NodeJS.Signals): void;
 }
 
+// spawn, not execFile: execFile passes only some options on to spawn and
+// drops detached and argv0.
 export const nodeRuntime: ProcessRuntime = {
   platform: process.platform,
   env: process.env,
-  execFile: (file, args, options, callback) => execFile(file, args, options, callback),
+  spawn: (file, args, options) => spawn(file, args, { ...options, shell: false, stdio: ['ignore', 'pipe', 'pipe'] }),
   kill: (pid, signal) => {
     process.kill(pid, signal);
   },
@@ -54,12 +68,9 @@ export const nodeRuntime: ProcessRuntime = {
 export interface CliInvocation {
   file: string;
   args: string[];
-  /** POSIX: the CLI gets its own process group, so a timeout or abort also stops git and gh. */
   detached: boolean;
-  /** Windows: the command line is built here, with the quoting bash's runtime reads. */
   windowsVerbatimArguments: boolean;
-  /** Windows: the program name at the start of the command line. */
-  argv0?: string;
+  argv0?: string | undefined;
 }
 
 export function cliInvocation(bash: string, cli: string, args: readonly string[], platform: NodeJS.Platform): CliInvocation {
@@ -79,9 +90,18 @@ export function cliInvocation(bash: string, cli: string, args: readonly string[]
 }
 
 /**
- * Runs `<bash> <cli> <args...>` with execFile (no shell). Resolves with the
+ * The Windows command line libuv builds for a spawn request: with
+ * windowsVerbatimArguments, argv0 (or the file) and the arguments joined
+ * by spaces, unquoted.
+ */
+export function verbatimCommandLine(invocation: CliInvocation): string {
+  return [invocation.argv0 ?? invocation.file, ...invocation.args].join(' ');
+}
+
+/**
+ * Runs `<bash> <cli> <args...>` with spawn (no shell). Resolves with the
  * output whatever the exit code; rejects only when the process could not
- * run, timed out or was aborted.
+ * run, timed out, was aborted or printed more than 16 MiB.
  */
 export function runCli(
   bash: string,
@@ -100,22 +120,33 @@ export function runCli(
     return Promise.reject(error);
   }
   const { file, args: argv, ...spawnOptions } = invocation;
-
-  // execFile hands its options to spawn (detached, argv0 and
-  // windowsVerbatimArguments included).
-  const execOptions: ExecFileOptionsWithStringEncoding & { detached: boolean; argv0?: string } = {
+  const request: SpawnRequest = {
     cwd: options.cwd,
     env: { ...(options.env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
-    encoding: 'utf8',
-    maxBuffer: MAX_BUFFER,
     windowsHide: true,
     ...spawnOptions,
   };
 
   return new Promise((resolve, reject) => {
     let stopped: GitflowError | undefined;
+    let settled = false;
     let timer: NodeJS.Timeout | undefined;
+    const stdout: Buffer[] = [];
+    const stderr: Buffer[] = [];
+    let size = 0;
 
+    const text = (chunks: Buffer[]): string => Buffer.concat(chunks).toString('utf8');
+    const finish = (settle: () => void): void => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+      options.signal?.removeEventListener('abort', onAbort);
+      settle();
+    };
     const stop = (reason: GitflowError): void => {
       if (stopped === undefined) {
         stopped = reason;
@@ -123,32 +154,39 @@ export function runCli(
       }
     };
     const onAbort = (): void => stop(new CliAbortedError());
-    const cleanup = (): void => {
-      if (timer !== undefined) {
-        clearTimeout(timer);
-      }
-      options.signal?.removeEventListener('abort', onAbort);
-    };
 
-    const child = runtime.execFile(file, argv, execOptions, (error, stdout, stderr) => {
-      cleanup();
-      if (stopped !== undefined) {
-        reject(stopped);
+    let child: ChildProcess;
+    try {
+      child = runtime.spawn(file, argv, request);
+    } catch (error) {
+      reject(new GitflowError(`cannot run ${bash}: ${(error as Error).message}`, { cause: error }));
+      return;
+    }
+    const collect = (chunks: Buffer[]) => (chunk: Buffer | string): void => {
+      const buffer = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+      size += buffer.length;
+      if (size > MAX_BUFFER) {
+        stop(new CliProtocolError({ reason: `output larger than ${MAX_BUFFER} bytes`, stdout: text(stdout), stderr: text(stderr) }));
         return;
       }
-      if (error === null) {
-        resolve({ stdout, stderr, exitCode: 0, signal: null });
-        return;
+      chunks.push(buffer);
+    };
+    child.stdout?.on('data', collect(stdout));
+    child.stderr?.on('data', collect(stderr));
+    child.on('error', (error) => {
+      // The process could not start (or be signalled): no 'close' may follow.
+      if (stopped === undefined) {
+        finish(() => reject(new GitflowError(`cannot run ${bash}: ${error.message}`, { cause: error })));
       }
-      if (typeof error.code === 'number' || error.signal) {
-        resolve(exitOutput(stdout, stderr, typeof error.code === 'number' ? error.code : null, error.signal ?? null, runtime.platform));
-        return;
-      }
-      if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
-        reject(new CliProtocolError({ reason: `output larger than ${MAX_BUFFER} bytes`, stdout, stderr }));
-        return;
-      }
-      reject(new GitflowError(`cannot run ${bash}: ${error.message}`, { cause: error }));
+    });
+    child.on('close', (code: number | null, signal: NodeJS.Signals | null) => {
+      finish(() => {
+        if (stopped !== undefined) {
+          reject(stopped);
+          return;
+        }
+        resolve(exitOutput(text(stdout), text(stderr), code, signal, runtime.platform));
+      });
     });
 
     options.signal?.addEventListener('abort', onAbort, { once: true });
@@ -191,16 +229,18 @@ function killTree(child: ChildProcess, runtime: ProcessRuntime): void {
       runtime.kill(-pid, 'SIGTERM');
       return;
     }
-    runtime.execFile(
-      taskkillPath(runtime.env),
-      ['/PID', String(pid), '/T', '/F'],
-      { encoding: 'utf8', windowsHide: true },
-      (error) => {
-        if (error !== null) {
-          child.kill();
-        }
-      },
-    );
+    const taskkill = runtime.spawn(taskkillPath(runtime.env), ['/PID', String(pid), '/T', '/F'], {
+      env: runtime.env,
+      windowsHide: true,
+      detached: false,
+      windowsVerbatimArguments: false,
+    });
+    taskkill.on('error', () => child.kill());
+    taskkill.on('close', (code: number | null) => {
+      if (code !== 0) {
+        child.kill();
+      }
+    });
   } catch {
     child.kill();
   }
