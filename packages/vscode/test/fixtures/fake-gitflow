@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Test double for bin/gitflow in the extension host suite, run as
+# `bash fake-gitflow <args>`. Answers every command with a successful JSON
+# envelope whose repoRoot is the working directory.
+#   FAKE_GITFLOW_LOG  file receiving cwd and one line per argument of each run
+set -u
+
+if [ -n "${FAKE_GITFLOW_LOG:-}" ]; then
+  {
+    printf 'cwd=%s\n' "$PWD"
+    for arg in "$@"; do
+      printf 'arg=%s\n' "$arg"
+    done
+  } >>"$FAKE_GITFLOW_LOG"
+fi
+
+if [ "${1:-}" = --version ]; then
+  echo 9.9.9
+  exit 0
+fi
+
+command="${1:-}"
+case "$command" in
+  status)
+    result=$(printf '{"cliVersion":"9.9.9","repoRoot":"%s","gitDir":"%s/.git","gitCommonDir":"%s/.git","branch":"feat/login","branchType":"feat","operation":null,"clean":true,"config":{"mainBranch":"main","developBranch":"develop","remote":"origin","tagPrefix":"v"},"version":{"current":"1.4.2","file":"VERSION","adapter":"text"},"openRelease":null,"openHotfixes":[],"next":{"release":"1.5.0","majorRelease":"2.0.0","hotfix":"1.4.3"},"remote":{"name":"origin","url":null,"webUrl":null},"gh":{"installed":false,"authenticated":false},"actions":{"startWork":{"available":true,"reason":null},"startRelease":{"available":false,"reason":"not on develop"},"startHotfix":{"available":true,"reason":null},"finish":{"available":true,"reason":null},"sync":{"available":true,"reason":null},"tag":{"available":false,"reason":"not on main"}}}' "$PWD" "$PWD" "$PWD")
+    ;;
+  start)
+    result=$(printf '{"branch":"%s/%s","type":"%s","base":"origin/develop","pushed":false}' "${2:-}" "${3:-}" "${2:-}")
+    ;;
+  *)
+    result='{}'
+    ;;
+esac
+printf '{"schemaVersion":1,"command":"%s","ok":true,"exitCode":0,"result":%s,"warnings":[],"error":null}' "$command" "$result"
