@@ -17,6 +17,9 @@ cmd_status() {
   done
 
   [ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" = "true" ] || die "not inside a git work tree"
+  # Editors run status on every change: never take the index lock to
+  # refresh it, so a concurrent git command cannot fail on index.lock.
+  export GIT_OPTIONAL_LOCKS=0
   config_load
   if [ "$fetch" -eq 1 ]; then
     git_assert_remote
