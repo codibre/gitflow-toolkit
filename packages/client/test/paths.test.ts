@@ -22,7 +22,10 @@ describe('toNativePath', () => {
     ['C:\\', 'C:\\'],
     ['//server/share/repo/', '\\\\server\\share\\repo'],
     ['\\\\server\\share\\', '\\\\server\\share\\'],
-    ['/tmp/x', '\\tmp\\x'],
+    ['/tmp/x', '/tmp/x'],
+    ['/usr/bin/', '/usr/bin/'],
+    ['/cc/x', '/cc/x'],
+    ['/', '/'],
   ])('win32: %s is %s', (value, expected) => {
     expect(toNativePath(value, 'win32')).toBe(expected);
   });
@@ -51,6 +54,12 @@ describe('realNativePath', () => {
     expect(realNativePath('c:/users/runneradmin', 'win32', (value) => value)).toBe('C:\\users\\runneradmin');
   });
 
+  it('win32: throws on an MSYS mount instead of reading it on the current drive', () => {
+    const realpath = vi.fn((value: string) => value);
+    expect(() => realNativePath('/tmp/gitflow-client-x/repo', 'win32', realpath)).toThrow(/no Windows path known/);
+    expect(realpath).not.toHaveBeenCalled();
+  });
+
   it('throws when the path does not exist', () => {
     expect(() => realNativePath('D:/missing', 'win32', windowsRealpath)).toThrow(/ENOENT/);
   });
@@ -66,6 +75,7 @@ describe('canonicalPath', () => {
   it('win32: the canonical form when the path exists, else the native spelling', () => {
     expect(canonicalPath('C:/Users/RUNNER~1/work', 'win32', windowsRealpath)).toBe('C:\\Users\\runneradmin\\work');
     expect(canonicalPath('d:/gone/', 'win32', windowsRealpath)).toBe('D:\\gone');
+    expect(canonicalPath('/tmp/gitflow-client-x/repo', 'win32', windowsRealpath)).toBe('/tmp/gitflow-client-x/repo');
   });
 
   it('posix: returns the path unchanged without touching the file system', () => {
@@ -80,6 +90,7 @@ describe('pathKey', () => {
     expect(pathKey('C:/Work/Repo/', 'win32')).toBe('c:\\work\\repo');
     expect(pathKey('/c/work/repo', 'win32')).toBe('c:\\work\\repo');
     expect(pathKey('c:\\WORK\\repo', 'win32')).toBe('c:\\work\\repo');
+    expect(pathKey('/tmp/Repo/', 'win32')).toBe('/tmp/repo/');
   });
 
   it('posix: keeps the case', () => {

@@ -7,17 +7,22 @@ export type RealPath = (path: string) => string;
 
 /**
  * The platform's spelling of a path, without touching the file system. On
- * Windows Git Bash prints `C:/x` (git) or `/c/x` (`pwd`) where Windows
- * programs use `C:\x`: separators become backslashes, the MSYS drive form
- * becomes a drive letter, the drive letter is upper-cased and trailing
- * separators are dropped. Elsewhere only trailing separators are dropped.
+ * Windows Git Bash prints `C:/x` (git) where Windows programs use `C:\x`,
+ * and may print the MSYS drive form `/c/x`: separators become backslashes,
+ * `/c/x` becomes `C:\x`, the drive letter is upper-cased and trailing
+ * separators are dropped. Any other POSIX path (an MSYS mount such as
+ * `/tmp/x` or `/usr/x`) has no Windows form known here and is returned
+ * unchanged. Elsewhere only trailing separators are dropped.
  */
 export function toNativePath(value: string, platform: NodeJS.Platform = process.platform): string {
   if (platform !== 'win32') {
     return trimTrailingSeparators(value, path.posix);
   }
+  const msysDrive = /^\/([a-zA-Z])(?=\/|$)/.exec(value);
+  if (msysDrive === null && /^\/(?!\/)/.test(value)) {
+    return value;
+  }
   let native = value.replace(/\//g, '\\');
-  const msysDrive = /^\\([a-zA-Z])(?=\\|$)/.exec(native);
   if (msysDrive !== null) {
     native = `${msysDrive[1]}:${native.slice(2) || '\\'}`;
   }
@@ -28,13 +33,19 @@ export function toNativePath(value: string, platform: NodeJS.Platform = process.
 /**
  * The canonical path of an existing file or folder, symlinks resolved.
  * Windows: the long form (8.3 short names such as `RUNNER~1` expanded) in
- * the native spelling. Throws when the path does not exist.
+ * the native spelling. Throws when the path does not exist or, on Windows,
+ * is a POSIX path toNativePath cannot map (an MSYS mount).
  */
 export function realNativePath(value: string, platform: NodeJS.Platform = process.platform, realpath?: RealPath): string {
   if (platform !== 'win32') {
     return (realpath ?? realpathSync)(value);
   }
-  return toNativePath((realpath ?? realpathSync.native)(toNativePath(value, platform)), platform);
+  const native = toNativePath(value, platform);
+  if (native.startsWith('/') && !native.startsWith('//')) {
+    // An MSYS mount: Windows would read it relative to the current drive.
+    throw new Error(`no Windows path known for ${value}`);
+  }
+  return toNativePath((realpath ?? realpathSync.native)(native), platform);
 }
 
 /**
