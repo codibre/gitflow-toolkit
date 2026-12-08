@@ -1,6 +1,6 @@
 # GitHub Release Specification
 
-**Status:** Planned. Ships last in the IDE integration stack, as branch `chore/github-release` on top of `feat/mcp-server`.
+**Status:** Implemented in branch `chore/github-release` (last of the IDE integration stack, on top of `feat/mcp-server`). The backfill of `v0.2.0`/`v0.3.0` runs once by hand after merge.
 
 ## Problem Statement
 
@@ -63,13 +63,22 @@ The `release` workflow tags every release merged into `main` (`gitflow tag`) and
 
 | Requirement ID | Story | Status | Verification |
 | --- | --- | --- | --- |
-| GHREL-01..06 | P1: Publish a GitHub Release when a release is tagged | Pending | Workflow script tested with bats against a `gh` stub; first real release |
-| GHREL-07..10 | P2: Backfill releases for tags without one | Pending | Same bats tests; manual `workflow_dispatch` run |
+| GHREL-01..06 | P1: Publish a GitHub Release when a release is tagged | Implemented | `test/github-release.bats` (script against the `gh` stub; workflow step order and permissions); first real release |
+| GHREL-07..10 | P2: Backfill releases for tags without one | Implemented | `test/github-release.bats` (backfill tests); manual `workflow_dispatch` run |
 
 ## Implementation Notes
 
-- Keep the logic in a small script under `.github/scripts/` (shellchecked, bats-tested with the existing `test/helpers/gh-stub`), not inline YAML, so it can be tested locally.
+- Keep the logic in a small script (shellchecked, bats-tested with the existing `test/helpers/gh-stub`), not inline YAML, so it can be tested locally.
 - The script lists tags with `git tag -l 'v[0-9]*.[0-9]*.[0-9]*'`, sorts them by version, and checks for an existing release with `gh release view <tag>`.
+
+### As built
+
+- The script is `scripts/github-release.sh`, next to `scripts/verify-package-release.sh` (the repository's convention for workflow scripts), not `.github/scripts/`. It is in the Makefile `SHELL_FILES` and reuses `lib/semver.sh`.
+- `scripts/github-release.sh` publishes `v<VERSION of HEAD>` and fails (`::error::`) if that tag does not exist; `scripts/github-release.sh --backfill` walks every `vX.Y.Z` tag. Only tags that are valid `X.Y.Z` after the `v` count (`v1.0.0-rc.1`, `vscode-v*`, `mcp-v*` are ignored), sorted with `sort -t. -k1,1n -k2,2n -k3,3n` (no `sort -V`, bash 3.2 / macOS).
+- Each release: `gh release create <tag> --verify-tag --title <tag> --generate-notes [--notes-start-tag <previous vX.Y.Z>] --latest|--latest=false`. P1 also passes `--notes-start-tag`: without it GitHub compares with the previous *release*, which may be a `vscode-v*`/`mcp-v*` release. `--latest` is explicit in both directions, so a package release (created with `--latest=false`) never takes "Latest".
+- Backfill trigger: no new input. In `release.yml` the step runs `--backfill` when `github.event_name` is `workflow_dispatch` and the P1 mode on `push`; backfill also covers the current tag, and both modes are idempotent. Re-running a failed push run keeps the push event (P1 mode).
+- `gh release view` failing for any reason is treated as "no release"; if it was a transient error, `gh release create` fails the step and a re-run completes it.
+- The `gh` stub answers `release view` (succeeds for the tags listed in `GH_STUB_RELEASES`) and `release create` (`GH_STUB_RELEASE_CREATE_STATUS`).
 
 ## Success Criteria
 

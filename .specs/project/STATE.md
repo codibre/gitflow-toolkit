@@ -1,7 +1,7 @@
 # State
 
 **Last Updated:** 2026-12-08
-**Current Work:** ide-integration implemented (D1–D5): D5 (`feat/mcp-server`) adds the MCP server (`packages/mcp`, `@codibre/gitflow-toolkit-mcp`, `mcp-v*` publish workflow) and its registration from the extension (VS Code 1.101+). First publishes of the extension and the MCP server wait for CLI 0.4.0 on `main`, the `codibre` Marketplace publisher, Open VSX namespace and npm organization, and the `VSCE_PAT`/`OVSX_PAT`/`NPM_TOKEN` secrets. Still to verify: Cursor (extension MCP registration and `.cursor/mcp.json`), the first workflow dry runs from the default branch.
+**Current Work:** ide-integration implemented (D1–D5): D5 (`feat/mcp-server`) adds the MCP server (`packages/mcp`, `@codibre/gitflow-toolkit-mcp`, `mcp-v*` publish workflow) and its registration from the extension (VS Code 1.101+). First publishes of the extension and the MCP server wait for CLI 0.4.0 on `main`, the `codibre` Marketplace publisher, Open VSX namespace and npm organization, and the `VSCE_PAT`/`OVSX_PAT`/`NPM_TOKEN` secrets. Still to verify: Cursor (extension MCP registration and `.cursor/mcp.json`), the first workflow dry runs from the default branch. github-release implemented (`chore/github-release`, last of the stack): `release.yml` publishes the GitHub Release of each `vX.Y.Z` tag (`scripts/github-release.sh`), and a manual run backfills the missing ones; after merge, a maintainer runs it once by hand to create `v0.2.0`/`v0.3.0` and move "Latest" off `v0.1.0`.
 
 ---
 
