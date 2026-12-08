@@ -13,6 +13,8 @@ import { parseArgs } from 'node:util';
 
 const REQUIRED = [
   'package.json',
+  'README.md',
+  'CHANGELOG.md',
   'LICENSE',
   'dist/bin.cjs',
   'cli/bin/gitflow',
@@ -21,7 +23,7 @@ const REQUIRED = [
   'cli/lib/core.sh',
   'cli/adapters/text',
 ];
-const ALLOWED = [/^package\.json$/, /^README\.md$/, /^LICENSE$/, /^dist\/bin\.cjs$/, /^cli\/(bin|lib|adapters)\/.+$/, /^cli\/(VERSION|LICENSE)$/];
+const ALLOWED = [/^package\.json$/, /^README\.md$/, /^CHANGELOG\.md$/, /^LICENSE$/, /^dist\/bin\.cjs$/, /^cli\/(bin|lib|adapters)\/.+$/, /^cli\/(VERSION|LICENSE)$/];
 const EXECUTABLES = ['dist/bin.cjs', 'cli/bin/gitflow', 'cli/adapters/text'];
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
