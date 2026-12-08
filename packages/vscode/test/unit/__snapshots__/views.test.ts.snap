@@ -1,0 +1,17 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`statusTree > shows a feat branch 1`] = `
+[
+  "Branch: feat/login (feat)",
+  "Working tree: clean",
+  "Version: 1.4.2",
+  "Next release: 1.5.0",
+  "Next major release: 2.0.0",
+  "Next hotfix: 1.4.3",
+  "Open release: none",
+  "Open hotfixes: none",
+  "Remote: origin",
+  "GitHub CLI: authenticated",
+  "gitflow CLI: 0.4.0",
+]
+`;
