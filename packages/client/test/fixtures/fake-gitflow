@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Test double for bin/gitflow, run as `bash fake-gitflow <args>`.
+#   FAKE_GITFLOW_LOG     file receiving cwd, GIT_TERMINAL_PROMPT and one line per argument
+#   FAKE_GITFLOW_VERSION printed by --version (default 9.9.9)
+#   FAKE_GITFLOW_STDOUT  printed verbatim on stdout
+#   FAKE_GITFLOW_STDERR  printed on stderr
+#   FAKE_GITFLOW_SLEEP   seconds to sleep before answering
+#   FAKE_GITFLOW_MARKER  file written after the sleep (proves the run went on)
+#   FAKE_GITFLOW_EXIT    exit status (default 0)
+#   FAKE_GITFLOW_SIGNAL  signal the script sends itself instead of exiting
+set -u
+
+if [ -n "${FAKE_GITFLOW_LOG:-}" ]; then
+  {
+    printf 'cwd=%s\n' "$PWD"
+    printf 'GIT_TERMINAL_PROMPT=%s\n' "${GIT_TERMINAL_PROMPT-<unset>}"
+    for arg in "$@"; do
+      printf 'arg=%s\n' "$arg"
+    done
+  } >>"$FAKE_GITFLOW_LOG"
+fi
+
+if [ "${1:-}" = --version ]; then
+  printf '%s\n' "${FAKE_GITFLOW_VERSION:-9.9.9}"
+  exit 0
+fi
+
+if [ -n "${FAKE_GITFLOW_SLEEP:-}" ]; then
+  sleep "$FAKE_GITFLOW_SLEEP"
+  [ -z "${FAKE_GITFLOW_MARKER:-}" ] || : >"$FAKE_GITFLOW_MARKER"
+fi
+[ -z "${FAKE_GITFLOW_STDERR:-}" ] || printf '%s\n' "$FAKE_GITFLOW_STDERR" >&2
+printf '%s' "${FAKE_GITFLOW_STDOUT:-}"
+if [ -n "${FAKE_GITFLOW_SIGNAL:-}" ]; then
+  kill -s "$FAKE_GITFLOW_SIGNAL" $$
+fi
+exit "${FAKE_GITFLOW_EXIT:-0}"
