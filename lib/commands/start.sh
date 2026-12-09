@@ -128,26 +128,50 @@ EOF
 # creates <type>/<next> from the remote base, commits the version bump and
 # pushes it. Failures before the push leave the repo on the original branch.
 start_versioned_branch() {
-  local type="$1" base_branch="$2" bump="$3" explicit="${4-}"
-  local remote base next branch original paths path
-  local -a touched=()
+  local type="$1" original remote
 
+  start_versioned_resolve "$@"
   remote="$(git_remote_name)"
-  base="${remote}/${base_branch}"
-  adapter_detect
-  next="$(resolve_next "$bump" "$base" ${explicit:+"$explicit"})"
-  branch="${type}/${next}"
-  start_result_branch "$branch" "$type"
-  json_result_set base "$(json_str "$base")"
-  json_result_set version "$(json_str "$next")"
-  json_result_set pushed false
-  ! git_local_branch_exists "$branch" || die "branch '${branch}' already exists locally"
-
   original="$(git_current_branch)"
-  git_create_branch "$branch" "$base"
+  git_create_branch "$START_BRANCH" "$START_BASE"
+  start_versioned_publish "$type" "gitflow start ${type}" start_abandon_branch "$original" "$START_BRANCH"
 
-  if ! paths="$(adapter_set "$GF_ADAPTER_FILE" "$next")"; then
-    start_abandon_branch "$original" "$branch"
+  info "Created '${START_BRANCH}' from '${START_BASE}' with version ${START_VERSION} and pushed it to '${remote}'."
+  case "$type" in
+    release) info "When the release is ready, run 'gitflow finish'." ;;
+    hotfix) info "When the fix is ready, run 'gitflow finish'." ;;
+  esac
+}
+
+# start_versioned_resolve <release|hotfix> <base branch> <bump> [explicit]:
+# sets START_BASE (remote-tracking base), START_VERSION and START_BRANCH, and
+# records them in the JSON result. Fails if the branch exists locally.
+start_versioned_resolve() {
+  local type="$1" base_branch="$2" bump="$3" explicit="${4-}"
+
+  START_BASE="$(git_remote_name)/${base_branch}"
+  adapter_detect
+  START_VERSION="$(resolve_next "$bump" "$START_BASE" ${explicit:+"$explicit"})"
+  START_BRANCH="${type}/${START_VERSION}"
+  start_result_branch "$START_BRANCH" "$type"
+  json_result_set base "$(json_str "$START_BASE")"
+  json_result_set version "$(json_str "$START_VERSION")"
+  json_result_set pushed false
+  ! git_local_branch_exists "$START_BRANCH" || die "branch '${START_BRANCH}' already exists locally"
+}
+
+# start_versioned_publish <type> <rerun command> <rollback> [args...]: in a
+# work tree on START_BRANCH, commits the version bump and pushes the branch.
+# Runs the rollback command when a step before the push fails, or when a
+# hotfix push lost the race for its version; a failed push keeps the branch.
+start_versioned_publish() {
+  local type="$1" rerun="$2" remote paths path
+  local -a touched=()
+  shift 2
+  remote="$(git_remote_name)"
+
+  if ! paths="$(adapter_set "$GF_ADAPTER_FILE" "$START_VERSION")"; then
+    "$@"
     exit 1
   fi
   while IFS= read -r path; do
@@ -155,26 +179,20 @@ start_versioned_branch() {
   done <<EOF
 $paths
 EOF
-  if ! git_commit_paths "chore(release): bump version to ${next}" ${touched[@]+"${touched[@]}"}; then
-    start_abandon_branch "$original" "$branch"
-    die "could not commit the version bump on '${branch}'"
+  if ! git_commit_paths "chore(release): bump version to ${START_VERSION}" ${touched[@]+"${touched[@]}"}; then
+    "$@"
+    die "could not commit the version bump on '${START_BRANCH}'"
   fi
   ! json_enabled || json_result_set commit "$(json_str "$(git rev-parse HEAD)")"
 
-  if ! git_push_new "$branch"; then
-    if [ "$type" = hotfix ] && start_remote_has_branch "$branch"; then
-      start_abandon_branch "$original" "$branch"
-      die "'${branch}' was created on '${remote}' meanwhile; run 'gitflow start hotfix' again"
+  if ! git_push_new "$START_BRANCH"; then
+    if [ "$type" = hotfix ] && start_remote_has_branch "$START_BRANCH"; then
+      "$@"
+      die "'${START_BRANCH}' was created on '${remote}' meanwhile; run '${rerun}' again"
     fi
-    die "could not push '${branch}' to '${remote}'; the branch was kept locally, push it with 'git push -u ${remote} ${branch}'"
+    die "could not push '${START_BRANCH}' to '${remote}'; the branch was kept locally, push it with 'git push -u ${remote} ${START_BRANCH}'"
   fi
   json_result_set pushed true
-
-  info "Created '${branch}' from '${base}' with version ${next} and pushed it to '${remote}'."
-  case "$type" in
-    release) info "When the release is ready, run 'gitflow finish'." ;;
-    hotfix) info "When the fix is ready, run 'gitflow finish'." ;;
-  esac
 }
 
 start_result_branch() {
