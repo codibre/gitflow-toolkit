@@ -56,6 +56,8 @@ config_defaults() {
   GF_VERSION_FILE=
   GF_WORKTREE_ROOT=
   GF_WORKTREE_PATH='{type}/{name}'
+  GF_WORKTREE_SUBMODULES=auto
+  GF_WORKTREE_POST_CREATE=
 }
 
 # config_parse <label>: parses key=value lines from stdin; <label> names the
@@ -104,7 +106,7 @@ config_set() {
   local where="$1" key="$2" value="$3"
 
   case "$key" in
-    main_branch | develop_branch | remote | tag_prefix | version_adapter | version_file | worktree_root | worktree_path) ;;
+    main_branch | develop_branch | remote | tag_prefix | version_adapter | version_file | worktree_root | worktree_path | worktree_submodules | worktree_post_create) ;;
     *) die "$where: unknown key '$key'" ;;
   esac
   if [ -z "$value" ] && [ "$key" != tag_prefix ]; then
@@ -151,6 +153,17 @@ config_set() {
       config_relative_path "$value" || die "$where: invalid $key '$value': must be a relative path without '..'"
       config_check_template "$where" "$value"
       GF_WORKTREE_PATH="$value"
+      ;;
+    worktree_submodules)
+      case "$value" in
+        auto | always | never) ;;
+        *) die "$where: invalid $key '$value': expected auto, always or never" ;;
+      esac
+      GF_WORKTREE_SUBMODULES="$value"
+      ;;
+    worktree_post_create)
+      config_relative_path "$value" || die "$where: invalid $key '$value': must be a relative path without '..'"
+      GF_WORKTREE_POST_CREATE="$value"
       ;;
   esac
 }
