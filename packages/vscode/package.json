@@ -2,7 +2,7 @@
   "name": "gitflow-toolkit",
   "displayName": "Gitflow Toolkit",
   "description": "Start, finish, sync and tag gitflow branches from VS Code and Cursor with the gitflow-toolkit CLI.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "publisher": "codibre",
   "license": "MIT",
