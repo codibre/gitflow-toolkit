@@ -1,6 +1,7 @@
 import { ACTIONS, actionHint } from '../actions';
 import type { Repository } from '../repositories';
 import type { RepositoryState } from '../statusStore';
+import { withContainers } from './containers';
 import { REPOSITORY_CONTEXT, type TreeNode } from './node';
 
 /**
@@ -12,7 +13,7 @@ export function actionsTree(
   repositories: readonly Repository[],
   stateOf: (root: string) => RepositoryState | undefined,
 ): TreeNode[] {
-  return repositories.map((repository) => {
+  return withContainers('actions', repositories, (repository) => {
     const status = stateOf(repository.root)?.status;
     const id = `actions:${repository.root}`;
     return {

@@ -2,8 +2,9 @@ import type { StatusResult } from '@codibre/gitflow-toolkit-client';
 import { targetRoot } from '../actions';
 import type { RepositoryLock } from '../lock';
 import { failureMessage, type Outcome } from '../messages';
-import type { GitflowApi, Notifier, Opener, OutputLog, ProgressReporter, Prompter } from '../ports';
+import type { GitflowApi, Notifier, Opener, OutputLog, ProgressReporter, Prompter, WorkspaceFolders } from '../ports';
 import type { Repository, RepositoryRegistry } from '../repositories';
+import type { OpenAfterCreate } from '../settings';
 import type { SetupErrorReporter } from '../setupErrors';
 import type { StatusStore } from '../statusStore';
 
@@ -13,7 +14,7 @@ export const SHOW_OUTPUT = 'Show Output';
 /** Everything a command handler needs; faked in unit tests. */
 export interface CommandContext {
   gitflow: GitflowApi;
-  registry: Pick<RepositoryRegistry, 'list' | 'find'>;
+  registry: Pick<RepositoryRegistry, 'list' | 'find' | 'groups' | 'group'>;
   store: Pick<StatusStore, 'get' | 'refresh'>;
   lock: RepositoryLock;
   prompter: Prompter;
@@ -24,6 +25,24 @@ export interface CommandContext {
   setup: SetupErrorReporter;
   /** Last pull request or compare URL per repository root, this session. */
   pullRequests: Map<string, string>;
+  workspace: WorkspaceFolders;
+  /** The gitflow.worktree.openAfterCreate setting, read when needed. */
+  openAfterCreate: () => OpenAfterCreate;
+  /** Rescans the workspace after worktrees were added or removed. */
+  refreshWorktrees: () => void;
+}
+
+/**
+ * True when start commands create a worktree: the repository is a worktree
+ * of a container or of a clone with several worktrees.
+ */
+export function usesWorktrees(repository: Repository): boolean {
+  return repository.kind === 'worktree' || repository.kind === 'container';
+}
+
+/** Commands that change the shared repository (worktree add/remove) lock the whole group. */
+export function groupLockKey(repository: Repository): string {
+  return repository.groupKey ?? repository.root;
 }
 
 /**
@@ -55,8 +74,8 @@ export async function pickRepository(context: CommandContext, target: unknown): 
 }
 
 /** False (after telling the user) when a mutating command already runs there. */
-export async function ensureIdle(context: CommandContext, repository: Repository): Promise<boolean> {
-  if (!context.lock.isBusy(repository.root)) {
+export async function ensureIdle(context: CommandContext, repository: Repository, key: string = repository.root): Promise<boolean> {
+  if (!context.lock.isBusy(key)) {
     return true;
   }
   await context.notifier.warn(`A gitflow command is already running for ${repository.name}.`);

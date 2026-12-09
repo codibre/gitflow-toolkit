@@ -80,13 +80,13 @@ test('activates and registers every command', async () => {
   );
 });
 
-test('contributes the Gitflow container with the Status and Actions views', () => {
+test('contributes the Gitflow container with the Status, Actions and Worktrees views', () => {
   const manifest = vscode.extensions.getExtension('codibre.gitflow-toolkit')?.packageJSON as {
     contributes: { viewsContainers: { activitybar: { id: string }[] }; views: Record<string, { id: string }[]> };
   };
 
   assert.deepEqual(manifest.contributes.viewsContainers.activitybar.map((container) => container.id), ['gitflow']);
-  assert.deepEqual(manifest.contributes.views.gitflow?.map((view) => view.id), ['gitflow.status', 'gitflow.actions']);
+  assert.deepEqual(manifest.contributes.views.gitflow?.map((view) => view.id), ['gitflow.status', 'gitflow.actions', 'gitflow.worktrees']);
 });
 
 test('shows one repository node per workspace folder repository', async () => {

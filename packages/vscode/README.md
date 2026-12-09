@@ -12,6 +12,7 @@ The CLI comes bundled with the extension: you need only `git` and `bash`.
 - **Command palette**: every action under the `Gitflow` category.
 - **Pull requests**: after `finish` or `sync`, open the pull request (or the compare page when the GitHub CLI is not available) from the notification.
 - **Multi-root workspaces**: one entry per repository; several folders of the same repository count once.
+- **Worktrees**: the extension recognizes a plain repository, a worktree of a repository that uses worktrees (a container directory with a bare repository such as `.bare`, or a clone with extra worktrees) and a container directory opened as a folder. See [Worktrees](#worktrees).
 - **Refresh on change**: the views follow branch switches, commits and fetches through VS Code's Git extension (or file watchers on the git directory when it is not available).
 
 Starting a release or hotfix, finishing and syncing ask for confirmation before they push. Every CLI run is logged in the **Gitflow** output channel (`Gitflow: Show Output`): arguments, duration, exit code and stderr, never the environment.
@@ -30,10 +31,27 @@ Starting a release or hotfix, finishing and syncing ask for confirmation before 
 | Gitflow: Tag Version | `gitflow tag` |
 | Gitflow: Open Pull Request | the pull request (or compare page) of the last finish or sync |
 | Gitflow: Refresh Status | `gitflow status` |
+| Gitflow: New Worktree | `gitflow worktree add <type> [<name>]` |
+| Gitflow: Open Worktree in New Window | opens the worktree folder in a new window |
+| Gitflow: Add Worktree to Workspace | adds the worktree folder to the workspace |
+| Gitflow: Reveal Worktree in File Manager | shows the worktree folder in the file manager |
+| Gitflow: Remove Worktree | `gitflow worktree remove <type>/<name> [--delete-branch] [--force]` |
+| Gitflow: Refresh Worktrees | `gitflow worktree list` |
 | Gitflow: Show Actions | the actions of one repository in a quick pick |
 | Gitflow: Show Output | the Gitflow output channel |
 
 See the [CLI documentation](https://github.com/codibre/gitflow-toolkit#usage) for what each command does and how to configure the flow per repository (`.gitflow-toolkit`).
+
+## Worktrees
+
+When a repository uses worktrees, the extension follows the [CLI layout](https://github.com/codibre/gitflow-toolkit#worktrees):
+
+- **Container opened as a folder** (for example `~/work/app` holding `.bare/`, `develop/`, `feat/123-login/`): the Status and Actions views show the container with one entry per worktree. A worktree's status loads when you expand it.
+- **Worktrees view**: shown when a repository uses worktrees. It lists each worktree with its branch, marks the ones open in this window, dirty, locked or prunable (directory missing: run `git worktree prune`), and offers open in a new window, add to the workspace, reveal and remove.
+- **Start in a worktree layout**: `Start Work Branch`, `Start Release` and `Start Hotfix` create a worktree (`gitflow worktree add`) instead of switching the branch of the current folder. In a plain repository they switch branches as before. `Gitflow: New Worktree` creates a worktree in any repository.
+- **After creating a worktree**: `gitflow.worktree.openAfterCreate` decides whether to ask, open it in a new window, add it to the workspace or do nothing. When the bootstrap fails (submodules or a hook), the worktree is kept: **Retry** resumes it, **Open Anyway** opens it as it is. A repository hook skipped because the repository is not trusted (`git config gitflow.trustHooks true`) shows a warning.
+- **Remove**: asks whether to delete the local branch too. When the CLI refuses (uncommitted changes, commits not integrated into the base), **Remove Anyway** runs it with `--force` after a second confirmation. The main worktree, the worktrees of `main` and `develop` and worktrees open in this window are never offered for removal.
+- Worktrees added or removed outside the editor are picked up from `<git common dir>/worktrees`.
 
 ## Requirements
 
@@ -68,6 +86,7 @@ Older VS Code versions and editors with neither API skip the registration and lo
 | `gitflow.cliPath` | empty | Path to the `bin/gitflow` script to run. Empty: the bundled CLI, then `gitflow` on `PATH`. |
 | `gitflow.bashPath` | empty | Windows only: the `bash.exe` that runs the CLI. Empty: Git for Windows' bash. |
 | `gitflow.statusFetch` | `false` | Fetch from the remote before every status refresh. Off: status uses local refs only and never prompts for credentials. |
+| `gitflow.worktree.openAfterCreate` | `ask` | What to do with a new worktree: `ask`, `newWindow`, `addToWorkspace` or `none`. |
 | `gitflow.timeoutSeconds` | `120` | Seconds a command may run before it is stopped (status refreshes use at most 30). |
 
 ## Installing

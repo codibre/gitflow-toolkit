@@ -75,6 +75,11 @@
         {
           "id": "gitflow.actions",
           "name": "Actions"
+        },
+        {
+          "id": "gitflow.worktrees",
+          "name": "Worktrees",
+          "when": "gitflow.hasWorktrees"
         }
       ]
     },
@@ -82,6 +87,10 @@
       {
         "view": "gitflow.status",
         "contents": "No git repository found in the workspace folders.\n[Refresh](command:gitflow.status.refresh)"
+      },
+      {
+        "view": "gitflow.worktrees",
+        "contents": "No worktree found.\n[New Worktree](command:gitflow.worktree.add)"
       }
     ],
     "commands": [
@@ -144,6 +153,41 @@
         "title": "Show Actions",
         "category": "Gitflow",
         "icon": "$(list-selection)"
+      },
+      {
+        "command": "gitflow.worktree.add",
+        "title": "New Worktree",
+        "category": "Gitflow",
+        "icon": "$(add)"
+      },
+      {
+        "command": "gitflow.worktree.open",
+        "title": "Open Worktree in New Window",
+        "category": "Gitflow",
+        "icon": "$(empty-window)"
+      },
+      {
+        "command": "gitflow.worktree.addToWorkspace",
+        "title": "Add Worktree to Workspace",
+        "category": "Gitflow",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "gitflow.worktree.reveal",
+        "title": "Reveal Worktree in File Manager",
+        "category": "Gitflow"
+      },
+      {
+        "command": "gitflow.worktree.remove",
+        "title": "Remove Worktree",
+        "category": "Gitflow",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "gitflow.worktrees.refresh",
+        "title": "Refresh Worktrees",
+        "category": "Gitflow",
+        "icon": "$(refresh)"
       }
     ],
     "menus": {
@@ -157,6 +201,16 @@
           "command": "gitflow.showOutput",
           "when": "view == gitflow.status || view == gitflow.actions",
           "group": "navigation@9"
+        },
+        {
+          "command": "gitflow.worktree.add",
+          "when": "view == gitflow.worktrees",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gitflow.worktrees.refresh",
+          "when": "view == gitflow.worktrees",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [
@@ -164,6 +218,37 @@
           "command": "gitflow.status.refresh",
           "when": "view == gitflow.status && viewItem == gitflow.repository",
           "group": "inline"
+        },
+        {
+          "command": "gitflow.worktree.open",
+          "when": "view == gitflow.worktrees && (viewItem == gitflow.worktree || viewItem == gitflow.worktree.protected)",
+          "group": "inline@1"
+        },
+        {
+          "command": "gitflow.worktree.open",
+          "when": "view == gitflow.worktrees && (viewItem == gitflow.worktree || viewItem == gitflow.worktree.protected)",
+          "group": "1_open@1"
+        },
+        {
+          "command": "gitflow.worktree.addToWorkspace",
+          "when": "view == gitflow.worktrees && (viewItem == gitflow.worktree || viewItem == gitflow.worktree.protected)",
+          "group": "1_open@2"
+        },
+        {
+          "command": "gitflow.worktree.reveal",
+          "when": "view == gitflow.worktrees && (viewItem == gitflow.worktree || viewItem == gitflow.worktree.protected)",
+          "group": "1_open@3"
+        },
+        {
+          "command": "gitflow.worktree.remove",
+          "when": "view == gitflow.worktrees && viewItem == gitflow.worktree",
+          "group": "9_remove@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "gitflow.worktrees.refresh",
+          "when": "gitflow.hasWorktrees"
         }
       ]
     },
@@ -192,6 +277,23 @@
           "default": 120,
           "minimum": 5,
           "markdownDescription": "Seconds a gitflow command may run before it is stopped. Status refreshes use at most 30 seconds."
+        },
+        "gitflow.worktree.openAfterCreate": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "newWindow",
+            "addToWorkspace",
+            "none"
+          ],
+          "default": "ask",
+          "enumDescriptions": [
+            "Ask after each new worktree.",
+            "Open the worktree in a new window.",
+            "Add the worktree to the current workspace.",
+            "Do nothing."
+          ],
+          "markdownDescription": "What to do with a worktree created by **Start** or **New Worktree** in a repository that uses worktrees."
         }
       }
     },

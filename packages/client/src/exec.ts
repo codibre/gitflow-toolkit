@@ -268,7 +268,7 @@ export interface CommandOutcome<R> {
  * not a valid envelope.
  */
 export async function runCommand<R>(options: RunCommandOptions, runtime: ProcessRuntime = nodeRuntime): Promise<CommandOutcome<R>> {
-  const output = await runCli(options.bash, options.cli, [options.command, ...options.args, '--json'], options, runtime);
+  const output = await runCli(options.bash, options.cli, [...options.command.split(' '), ...options.args, '--json'], options, runtime);
   options.onOutput?.(output);
   const envelope = parseEnvelope(options.command, output);
 

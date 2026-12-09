@@ -57,6 +57,18 @@ export class StatusStore implements Disposable {
     }
   }
 
+  /**
+   * Starts tracking a repository known only from a container (its status
+   * loads when its node is expanded); a no-op for a known one.
+   */
+  ensure(root: string): void {
+    if (this.states.has(root)) {
+      return;
+    }
+    this.states.set(root, { status: undefined, error: undefined });
+    void this.refreshNow(root);
+  }
+
   /** Schedules a debounced refresh of a known repository. */
   refresh(root: string): void {
     if (!this.states.has(root)) {

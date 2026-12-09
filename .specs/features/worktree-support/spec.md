@@ -381,9 +381,9 @@ Tests are proposed names; status becomes **Verified** when the tests pass on the
 | WT-RM-01..06 | Remove a worktree safely | B | Verified | `test/worktree-remove.bats` |
 | WT-HELP-01 | Help | A, B | Verified | `test/help.bats` |
 | WT-CONF (keys) | Configuration keys (see `design.md`) | A, B | Verified | `test/config.bats` |
-| WT-EXT-01..07 | Recognize the workspace layout in the extension | C | Pending | `packages/vscode/test/unit/layout.test.ts`, `worktreesView.test.ts` |
-| WT-XSTART-01..05 | Start always creates a worktree in worktree layouts | C | Pending | `packages/vscode/test/unit/start.test.ts` |
-| WT-XMGT-01..05 | Manage worktrees from the editor | C | Pending | `packages/vscode/test/unit/worktreeCommands.test.ts` |
+| WT-EXT-01..07 | Recognize the workspace layout in the extension | C | Verified | `packages/vscode/test/unit/layout.test.ts`, `repositories.test.ts`, `worktree.test.ts` (views), `test/integration/extension.test.ts` |
+| WT-XSTART-01..05 | Start always creates a worktree in worktree layouts | C | Verified | `packages/vscode/test/unit/worktree.test.ts`, `start.test.ts`, `settings.test.ts` |
+| WT-XMGT-01..05 | Manage worktrees from the editor | C | Verified | `packages/vscode/test/unit/worktree.test.ts` |
 | WT-CLONE-01..03 | Create a container from a URL | later | Pending | `test/worktree-clone.bats` |
 | WT-REF-01..02 | Container fetch refspec check | later | Pending | `test/worktree-clone.bats` |
 
