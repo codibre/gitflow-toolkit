@@ -143,14 +143,14 @@ export class GitflowClient {
   async worktreeAdd(cwd: string, request: WorktreeAddRequest, options: WorktreeAddOptions & CallOptions = {}): Promise<WorktreeAddResult> {
     const args = worktreeAddArguments(request, options);
     const result = await this.run<WorktreeAddResult>('worktree add', args, cwd, options);
-    return this.host.platform === 'win32' ? { ...result, path: canonicalPath(result.path, 'win32') } : result;
+    return this.canonicalResultPath(result);
   }
 
-  worktreePath(cwd: string, target: WorktreeTarget, options: CallOptions = {}): Promise<WorktreePathResult> {
-    return this.run('worktree path', [target.type, target.name], cwd, options);
+  async worktreePath(cwd: string, target: WorktreeTarget, options: CallOptions = {}): Promise<WorktreePathResult> {
+    return this.canonicalResultPath(await this.run<WorktreePathResult>('worktree path', [target.type, target.name], cwd, options));
   }
 
-  worktreeRemove(cwd: string, request: WorktreeRemoveRequest, options: CallOptions = {}): Promise<WorktreeRemoveResult> {
+  async worktreeRemove(cwd: string, request: WorktreeRemoveRequest, options: CallOptions = {}): Promise<WorktreeRemoveResult> {
     const args = [request.type, request.name];
     if (request.force === true) {
       args.push('--force');
@@ -161,7 +161,12 @@ export class GitflowClient {
     if (request.offline === true) {
       args.push('--offline');
     }
-    return this.run('worktree remove', args, cwd, options);
+    return this.canonicalResultPath(await this.run<WorktreeRemoveResult>('worktree remove', args, cwd, options));
+  }
+
+  /** On Windows, the `path` of a worktree result in the canonical native form. */
+  private canonicalResultPath<T extends { path: string }>(result: T): T {
+    return this.host.platform === 'win32' ? { ...result, path: canonicalPath(result.path, 'win32') } : result;
   }
 
   private canonicalLayout(layout: WorktreeListResult['layout']): WorktreeListResult['layout'] {
