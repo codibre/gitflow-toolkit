@@ -23,6 +23,7 @@ Commands:
   sync     Open the back-merge pull request from main
   tag      Tag main with the version of its committed version file
   status   Show the branch, versions and remote state of the repository
+  worktree Create, list and locate one worktree per git-flow branch
   help     Show help for gitflow or for one command
 
 Options:
@@ -41,6 +42,7 @@ help_command() {
     sync) help_sync ;;
     tag) help_tag ;;
     status) help_status ;;
+    worktree) help_worktree ;;
     help) help_help ;;
     *) usage_error "unknown command '$1'" ;;
   esac
@@ -151,6 +153,46 @@ that cannot be computed are shown as '-' with a warning on stderr.
 
   --fetch  Fetch the remote first; by default only local refs are read
   --json   Print the report as one JSON document on stdout
+EOF_HELP
+}
+
+help_worktree() {
+  cat <<'EOF_HELP'
+usage: gitflow worktree add <type> <name>
+       gitflow worktree list
+       gitflow worktree path <type> <name>
+
+Work on several branches at once, one directory per branch, without
+touching the current working tree. Runs from any worktree of the
+repository, or from a container directory that is not a work tree.
+<type> <name> may also be written <type>/<name>.
+
+  add feat|bugfix|chore|docs <name>
+      Fetch, then add a worktree for <type>/<name>: a new branch from the
+      remote develop branch (no upstream, as 'gitflow start'), the existing
+      local branch, or a local branch tracking the remote one. Running it
+      again on the same worktree does nothing. Prints the path last.
+  list
+      Show every worktree with its branch, type and state (clean, dirty,
+      detached, locked, prunable). Never fetches.
+  path <type> <name>
+      Print the worktree of the branch, or where 'add' would put it and
+      exit 1. release and hotfix take a version as <name>.
+
+Layouts:
+  container  A bare repository (usually <dir>/.bare, or a .git file that
+             points to it) whose directory holds the worktrees: <dir>.
+  clone      A normal clone: worktrees go to the sibling directory
+             <clone>.worktrees.
+
+Configuration (.gitflow-toolkit; read from the remote develop branch when
+run from a container directory):
+  worktree_root=<dir>      Root relative to the container directory, or to
+                           the parent of the clone (default: see layouts)
+  worktree_path=<pattern>  Path under the root (default {type}/{name});
+                           placeholders {type}, {name} and {branch}
+
+  --json   Print the result as one JSON document on stdout
 EOF_HELP
 }
 

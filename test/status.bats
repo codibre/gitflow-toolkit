@@ -523,3 +523,42 @@ action() {
   [[ "$output" == *$'Actions:\n  start work     unavailable: working tree has uncommitted or untracked changes; commit or stash them first'* ]]
   [[ "$output" == *"  sync           unavailable: nothing to sync: 'develop' already contains 'main'"* ]]
 }
+
+@test "status --json reports the clone layout with one worktree" {
+  run --separate-stderr gitflow status --json
+
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" result.layout.kind)" = '"clone"' ]
+  [ "$(json_value "$output" result.layout.worktreeCount)" = 1 ]
+  [ "$(json_text "$output" result.layout.commonDir)" = "$(cd -P "$(git rev-parse --git-common-dir)" && pwd)" ]
+  [ "$(json_text "$output" result.layout.worktreeRoot)" = "$(cd -P .. && pwd)/work.worktrees" ]
+}
+
+@test "status --json counts the worktrees of a clone" {
+  git worktree add --quiet -b feat/side "${BATS_TEST_TMPDIR}/side" origin/develop
+
+  run --separate-stderr gitflow status --json
+
+  [ "$(json_value "$output" result.layout.worktreeCount)" = 2 ]
+}
+
+@test "status reports the container layout" {
+  cd "${BATS_TEST_TMPDIR}"
+  create_container
+
+  run --separate-stderr gitflow status --json
+  [ "$status" -eq 0 ]
+  [ "$(json_value "$output" result.layout.kind)" = '"container"' ]
+  [ "$(json_value "$output" result.layout.worktreeCount)" = 1 ]
+  [ "$(json_text "$output" result.layout.containerDir)" = "${CONTAINER_DIR}" ]
+
+  run --separate-stderr gitflow status
+  [[ "$output" == *"Layout:         container, 1 worktree (${CONTAINER_DIR})"* ]]
+}
+
+@test "status shows no layout line in a plain clone" {
+  run --separate-stderr gitflow status
+
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Layout:"* ]]
+}

@@ -68,3 +68,39 @@ else:
     print(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
 ' "$1" "$2" "${3-}"
 }
+
+# create_container [--git-file]: a bare remote with main and develop, and a
+# worktree container cloned from it: the bare repository in .bare (with
+# --git-file: in repo.git, with a .git file pointing to it), the fetch
+# refspec a bare clone omits, and a develop worktree. CONTAINER_DIR is a
+# physical path, as git prints it (macOS: /var is a symlink).
+create_container() {
+  local bare_name=.bare seed="${BATS_TEST_TMPDIR}/seed"
+  [ "${1-}" != --git-file ] || bare_name=repo.git
+
+  CONTAINER_REMOTE="${BATS_TEST_TMPDIR}/container-remote.git"
+  git init --quiet --bare "${CONTAINER_REMOTE}"
+  git init --quiet "$seed"
+  (
+    cd "$seed" || exit 1
+    git remote add origin "${CONTAINER_REMOTE}"
+    printf '# container\n' >README.md
+    git add README.md
+    git commit --quiet -m "chore: initial commit"
+    git push --quiet origin main
+    git push --quiet origin main:refs/heads/develop
+  )
+  rm -rf "$seed"
+
+  mkdir -p "${BATS_TEST_TMPDIR}/container"
+  CONTAINER_DIR="$(cd -P "${BATS_TEST_TMPDIR}/container" && pwd)"
+  CONTAINER_GIT_DIR="${CONTAINER_DIR}/${bare_name}"
+  git clone --quiet --bare "${CONTAINER_REMOTE}" "${CONTAINER_GIT_DIR}"
+  git --git-dir="${CONTAINER_GIT_DIR}" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+  git --git-dir="${CONTAINER_GIT_DIR}" fetch --quiet origin
+  [ "$bare_name" = .bare ] || printf 'gitdir: ./%s\n' "$bare_name" >"${CONTAINER_DIR}/.git"
+  git --git-dir="${CONTAINER_GIT_DIR}" worktree add --quiet "${CONTAINER_DIR}/develop" develop
+  cd "${CONTAINER_DIR}/develop" || return 1
+
+  export CONTAINER_REMOTE CONTAINER_DIR CONTAINER_GIT_DIR
+}
