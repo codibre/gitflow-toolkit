@@ -1,5 +1,10 @@
 # gitflow-toolkit
 
+[![GitHub release](https://img.shields.io/github/v/release/codibre/gitflow-toolkit?label=CLI)](https://github.com/codibre/gitflow-toolkit/releases/latest)
+[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-install-007ACC)](https://marketplace.visualstudio.com/items?itemName=codibre.gitflow-toolkit)
+[![Open VSX](https://img.shields.io/open-vsx/v/codibre/gitflow-toolkit?label=Open%20VSX%20(Cursor)&logo=eclipseide)](https://open-vsx.org/extension/codibre/gitflow-toolkit)
+[![npm MCP server](https://img.shields.io/npm/v/@codibre/gitflow-toolkit-mcp?label=npm%20MCP&logo=npm)](https://www.npmjs.com/package/@codibre/gitflow-toolkit-mcp)
+
 A small, language-agnostic CLI that enforces a [git-flow](https://nvie.com/posts/a-successful-git-branching-model/) workflow:
 consistent branch names, automatic version bumps on release and hotfix branches, and tagging on the main branch.
 
@@ -121,10 +126,11 @@ gitflow finish
 gitflow sync
 gitflow tag
 gitflow status [--fetch]
+gitflow worktree add|list|path|remove ...
 gitflow --version
 ```
 
-Add `--json` to any of `start`, `finish`, `sync`, `tag` or `status` to get the result as one JSON document on stdout (see [JSON output](#json-output)).
+Add `--json` to any of `start`, `finish`, `sync`, `tag`, `status` or `worktree` to get the result as one JSON document on stdout (see [JSON output](#json-output)).
 
 Help: `gitflow help` (or `gitflow --help`) lists the commands; `gitflow help <command>` or `gitflow <command> --help` describes one command and its options.
 
@@ -162,6 +168,18 @@ Prints where the repository is in the flow: the current branch and its type, any
 
 Read-only: never changes the repository, its refs or the remote. It reads only local refs; `--fetch` fetches the remote first (and fails like the other commands when the remote is unreachable). A value that cannot be computed (no or several version files, no remote, `develop` missing on the remote) is shown as `-` with a warning on stderr, and the command still exits `0`. The action hints are advisory: every command checks again when it runs.
 
+### `gitflow worktree add|list|path|remove`
+
+Works on several branches at once, one directory per branch, without ever touching the current working tree (it may be dirty, detached or mid-rebase). See [Worktrees](#worktrees).
+
+- `gitflow worktree add feat|bugfix|chore|docs <name>` fetches, then adds a worktree for `<type>/<name>`: a new branch from the remote `develop` (no upstream, like `start`), the existing local branch, or a local branch tracking the remote one. Running it again on the same worktree does nothing. The path is the last line of stdout, so `cd "$(gitflow worktree add feat x)"` works.
+- `gitflow worktree add release [--major | --version X.Y.Z]` and `gitflow worktree add hotfix` follow the rules of `start release|hotfix`, but cut the branch directly into a new worktree: the bump is committed and pushed there. A failure before the push removes the worktree and the branch; a failed push keeps both. `gitflow worktree add release|hotfix <X.Y.Z>` adds a worktree for that existing branch without bumping anything.
+- `gitflow worktree list` shows every worktree with its branch, type and state (`clean`, `dirty`, `detached`, `locked`, `prunable`). Never fetches.
+- `gitflow worktree path <type> <name>` prints the branch's worktree, or where `add` would put it and exits `1`.
+- `gitflow worktree remove <type> <name> [--force] [--delete-branch] [--offline]` removes the worktree only when it has no local changes and every commit of the branch is in the remote `develop` (`main` for release and hotfix), directly or as an equivalent patch, so rebase merges count. Squash merges need `--force`. `--delete-branch` also deletes the local branch; remote branches are never deleted. It refuses the main worktree of a clone, a locked worktree and the one containing the current directory.
+
+`<type> <name>` may also be written `<type>/<name>`.
+
 ### `gitflow --version`
 
 Prints the toolkit version.
@@ -189,7 +207,7 @@ gitflow sync                         # back-merge into develop (or the open rele
 
 ## JSON output
 
-For editors, scripts and AI assistants, `start`, `finish`, `sync`, `tag` and `status` accept `--json` anywhere after the command name. The command then prints exactly one JSON object on stdout and nothing else; every human message (info, warnings, errors, git and gh output) goes to stderr. Without `--json`, output and exit codes are unchanged. `--help` wins over `--json`, and `gitflow help` and `gitflow --version` always print text. The JSON is produced by bash itself: no `jq`, `node` or `python3` is needed.
+For editors, scripts and AI assistants, `start`, `finish`, `sync`, `tag`, `status` and `worktree` accept `--json` anywhere after the command name. The command then prints exactly one JSON object on stdout and nothing else; every human message (info, warnings, errors, git and gh output) goes to stderr. Without `--json`, output and exit codes are unchanged. `--help` wins over `--json`, and `gitflow help` and `gitflow --version` always print text. The JSON is produced by bash itself: no `jq`, `node` or `python3` is needed.
 
 The document is an envelope:
 
@@ -200,7 +218,7 @@ The document is an envelope:
 | Field | Content |
 | --- | --- |
 | `schemaVersion` | `1` |
-| `command` | `start`, `finish`, `sync`, `tag` or `status` |
+| `command` | `start`, `finish`, `sync`, `tag`, `status`, or `worktree add`, `worktree list`, `worktree path`, `worktree remove` |
 | `ok` | `true` when the command succeeded |
 | `exitCode` | the process exit code: `0`, `1` (failure) or `2` (usage error) |
 | `result` | command-specific object (below); on failure it holds the fields already known, e.g. a release branch kept locally after a failed push |
@@ -215,15 +233,47 @@ Results:
 | `finish` | `base` (target branch), `head`, `mergeMethod` (`merge` or `rebase`), `pushed`, `pullRequest` (`{"url", "state": "created" \| "existing"}` or `null`), `compareUrl` (the compare URL printed when `gh` is not available on a GitHub remote, else `null`) |
 | `sync` | `base` (target branch), `head`, `mergeMethod` (`merge`), `upToDate`, `pullRequest`, `compareUrl` |
 | `tag` | `tag`, `version`, `commit`, `created` and `pushed` (whether this run created and pushed the tag) |
-| `status` | `cliVersion`, `repoRoot`, `gitDir`, `gitCommonDir` (absolute paths), `branch` (`null` when detached), `branchType` (`feat`, `bugfix`, `chore`, `docs`, `release`, `hotfix`, `main`, `develop`, `other` or `detached`), `operation` (`rebase`, `merge`, `cherry-pick`, `revert`, `bisect` or `null`), `clean`, `config` (`mainBranch`, `developBranch`, `remote`, `tagPrefix`), `version` (`{"current", "file", "adapter"}` or `null`), `openRelease`, `openHotfixes`, `next` (`release`, `majorRelease`, `hotfix`, each `null` when unknown), `remote` (`{"name", "url", "webUrl"}` or `null`), `gh` (`installed`, `authenticated`), `actions` (`startWork`, `startRelease`, `startHotfix`, `finish`, `sync`, `tag`, each `{"available", "reason"}`) |
+| `status` | `cliVersion`, `repoRoot`, `gitDir`, `gitCommonDir` (absolute paths), `layout` (`kind`: `container` or `clone`, `commonDir`, `worktreeRoot`, `worktreeCount`, and `containerDir` for a container), `branch` (`null` when detached), `branchType` (`feat`, `bugfix`, `chore`, `docs`, `release`, `hotfix`, `main`, `develop`, `other` or `detached`), `operation` (`rebase`, `merge`, `cherry-pick`, `revert`, `bisect` or `null`), `clean`, `config` (`mainBranch`, `developBranch`, `remote`, `tagPrefix`), `version` (`{"current", "file", "adapter"}` or `null`), `openRelease`, `openHotfixes`, `next` (`release`, `majorRelease`, `hotfix`, each `null` when unknown), `remote` (`{"name", "url", "webUrl"}` or `null`), `gh` (`installed`, `authenticated`), `actions` (`startWork`, `startRelease`, `startHotfix`, `finish`, `sync`, `tag`, each `{"available", "reason"}`) |
+| `worktree add` | `branch`, `type`, `name`, `path` (absolute), `base` (remote-tracking ref, or `null` when an existing branch was attached), `created` (`false` when the worktree already existed), `bootstrap` (`submodules`, `repoHook`, `userHook`, each `ran`, `skipped`, `untrusted`, `failed` or `none`); for `release` and `hotfix` also `version`, `pushed` and, when a bump was committed, `commit` |
+| `worktree list` | `layout` (as in `status`) and `worktrees`: one object per worktree with `path`, `branch` (or `null`), `branchType`, `head`, `main` (main worktree of a clone), `current`, `detached`, `locked` (reason or `false`), `prunable`, `dirty` (`null` when prunable) |
+| `worktree path` | `path`, `registered`; exits `0` even when the worktree does not exist |
+| `worktree remove` | `branch`, `path`, `branchDeleted` |
 
 Compatibility: within `schemaVersion` 1, fields may be added but are never removed or retyped, so clients must ignore unknown fields. A breaking change bumps `schemaVersion`. If the process is killed, stdout may be empty.
 
 ## Editor integration
 
-The **Gitflow Toolkit** extension for VS Code and Cursor (`codibre.gitflow-toolkit`, on the Visual Studio Marketplace and Open VSX) runs these commands from the editor: a Status view with the branch, version and next versions of each repository, an Actions view, a status bar item and palette commands, with confirmation before anything is pushed. It bundles the CLI, so it needs only `git` and `bash`; it is a front end for `--json`, and every flow rule stays in the CLI. See [packages/vscode/README.md](packages/vscode/README.md).
+The **Gitflow Toolkit** extension for VS Code and Cursor (`codibre.gitflow-toolkit`, on the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=codibre.gitflow-toolkit) for VS Code and [Open VSX](https://open-vsx.org/extension/codibre/gitflow-toolkit) for Cursor, VSCodium and other editors) runs these commands from the editor: a Status view with the branch, version and next versions of each repository, an Actions view, a status bar item and palette commands, with confirmation before anything is pushed. It bundles the CLI, so it needs only `git` and `bash`; it is a front end for `--json`, and every flow rule stays in the CLI. See [packages/vscode/README.md](packages/vscode/README.md).
 
-For AI assistants, the **MCP server** [`@codibre/gitflow-toolkit-mcp`](packages/mcp/README.md) exposes `gitflow_status`, `gitflow_start`, `gitflow_finish`, `gitflow_sync` and `gitflow_tag` as MCP tools (`npx -y @codibre/gitflow-toolkit-mcp`), restricted to the folders it is given, with the tools that push marked as destructive. The extension registers it automatically on VS Code 1.101 or later; [packages/mcp/README.md](packages/mcp/README.md) shows the configuration for Cursor, Claude Code and VS Code without the extension.
+For AI assistants, the **MCP server** [`@codibre/gitflow-toolkit-mcp`](https://www.npmjs.com/package/@codibre/gitflow-toolkit-mcp) ([README](packages/mcp/README.md)) exposes `gitflow_status`, `gitflow_start`, `gitflow_finish`, `gitflow_sync` and `gitflow_tag` as MCP tools (`npx -y @codibre/gitflow-toolkit-mcp`), restricted to the folders it is given, with the tools that push marked as destructive. The extension registers it automatically on VS Code 1.101 or later; [packages/mcp/README.md](packages/mcp/README.md) shows the configuration for Cursor, Claude Code and VS Code without the extension.
+
+## Worktrees
+
+`gitflow worktree` recognizes two layouts:
+
+- **Container**: a bare repository whose directory holds one worktree per branch. The bare repository is usually `<dir>/.bare`, but any name works, also behind a `.git` file containing `gitdir: ./<name>`. Worktrees go to `<dir>/<type>/<name>`. Commands also run from `<dir>` itself (or a directory below it that is not a worktree); there the configuration is read from `.gitflow-toolkit` on the remote `develop` branch, without checking anything out.
+
+  ```sh
+  git clone --bare git@github.com:org/repo.git repo/.bare
+  git --git-dir=repo/.bare config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+  git --git-dir=repo/.bare fetch origin
+  cd repo
+  gitflow worktree add feat login-form   # repo/feat/login-form
+  ```
+
+- **Clone**: a normal clone. Worktrees go to the sibling directory `<clone>.worktrees/<type>/<name>`, so editors and tools never index one worktree inside another.
+
+### Bootstrap and hooks
+
+After `add`, the new worktree is prepared in three steps; if one fails, the worktree is kept and running the same `add` again resumes:
+
+1. **Submodules** at the commits recorded on the branch (`worktree_submodules=auto|always|never`, default `auto`: only when `.gitmodules` exists).
+2. **Repository hook**: `worktree_post_create=scripts/bootstrap` in `.gitflow-toolkit` names an executable file of the branch. It runs only for trusted repositories (`git config gitflow.trustHooks true`, or `--trust-hooks` for one run); otherwise it is skipped with a warning. Like git, the toolkit never runs code from a branch you did not opt in to: trusting a repository runs whatever that file contains on any branch you add a worktree for.
+3. **User hook**: `git config --global gitflow.worktreePostCreate 'npm ci'` runs with `bash -c`.
+
+Hooks run in the new worktree with `GITFLOW_WORKTREE_PATH`, `GITFLOW_BRANCH`, `GITFLOW_TYPE`, `GITFLOW_NAME`, `GITFLOW_BASE` (empty when an existing branch was attached) and `GITFLOW_LAYOUT` set; their output goes to stderr. They must be safe to run twice. `--no-bootstrap` skips every step, `--no-hooks` both hooks.
+
+`worktree_root` and `worktree_path` (see [Configuration](#configuration)) change where worktrees go. Repositories that never run `gitflow worktree` see no change; `gitflow status --json` reports the layout in `layout`.
 
 ## Configuration
 
@@ -236,6 +286,10 @@ remote=origin
 tag_prefix=v            # may be empty for tags like 1.5.0
 version_adapter=auto    # auto | node | python | text
 version_file=           # optional path relative to the repo root, e.g. packages/app/package.json
+worktree_root=          # optional, relative to the container directory or to the clone's parent
+worktree_path={type}/{name}   # placeholders {type}, {name}, {branch}
+worktree_submodules=auto      # auto | always | never
+worktree_post_create=         # optional repository hook, e.g. scripts/bootstrap
 ```
 
 | Key | Default |
@@ -246,6 +300,10 @@ version_file=           # optional path relative to the repo root, e.g. packages
 | `tag_prefix` | `v` |
 | `version_adapter` | `auto` |
 | `version_file` | the adapter's default file at the repo root |
+| `worktree_root` | the container directory, or `<clone>.worktrees` next to the clone |
+| `worktree_path` | `{type}/{name}` (must contain `{name}` or `{branch}`) |
+| `worktree_submodules` | `auto` |
+| `worktree_post_create` | none |
 
 The file is parsed as `key=value` data and is never executed. Blank lines and lines starting with `#` are ignored; an inline comment needs whitespace before `#`. Unknown keys, malformed lines and invalid values are errors that name the offending line.
 

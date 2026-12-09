@@ -325,3 +325,205 @@ EOF
   [ "$status" -eq 1 ]
   [ "$stderr" = "gitflow: error: config file not found: ${BATS_TEST_TMPDIR}/nope" ]
 }
+
+# Loads the config and prints the worktree keys.
+run_config_worktree() {
+  run --separate-stderr "${GITFLOW_TEST_BASH:-bash}" -c '
+    set -euo pipefail
+    . "$GITFLOW_ROOT/lib/core.sh"
+    . "$GITFLOW_ROOT/lib/config.sh"
+    config_load "$@"
+    printf "worktree_root=%s\n" "$GF_WORKTREE_ROOT"
+    printf "worktree_path=%s\n" "$GF_WORKTREE_PATH"
+  ' _ "$@"
+}
+
+@test "worktree keys default to the layout root and {type}/{name}" {
+  cd "${BATS_TEST_TMPDIR}"
+
+  run_config_worktree
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "worktree_root=
+worktree_path={type}/{name}" ]
+}
+
+@test "worktree keys are read from the file" {
+  write_config <<'EOF'
+worktree_root=trees
+worktree_path=wt/{branch}
+EOF
+
+  run_config_worktree "${CONFIG_FILE}"
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "worktree_root=trees
+worktree_path=wt/{branch}" ]
+}
+
+@test "worktree_root must be relative without '..'" {
+  local value
+  for value in /abs/trees ../trees a/../b ..; do
+    printf 'worktree_root=%s\n' "$value" >"${BATS_TEST_TMPDIR}/.gitflow-toolkit"
+    run_config_worktree "${BATS_TEST_TMPDIR}/.gitflow-toolkit"
+    [ "$status" -eq 1 ]
+    [ "$stderr" = "gitflow: error: ${BATS_TEST_TMPDIR}/.gitflow-toolkit:1: invalid worktree_root '${value}': must be a relative path without '..'" ]
+  done
+}
+
+@test "worktree_path must be relative without '..'" {
+  write_config <<'EOF'
+worktree_path=../{name}
+EOF
+
+  run_config_worktree "${CONFIG_FILE}"
+
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "gitflow: error: ${CONFIG_FILE}:1: invalid worktree_path '../{name}': must be a relative path without '..'" ]
+}
+
+@test "worktree_path must contain {name} or {branch}" {
+  write_config <<'EOF'
+worktree_path=trees/{type}
+EOF
+
+  run_config_worktree "${CONFIG_FILE}"
+
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "gitflow: error: ${CONFIG_FILE}:1: invalid worktree_path 'trees/{type}': must contain {name} or {branch}" ]
+}
+
+@test "worktree_path rejects unknown placeholders" {
+  write_config <<'EOF'
+worktree_path={type}/{user}/{name}
+EOF
+
+  run_config_worktree "${CONFIG_FILE}"
+
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "gitflow: error: ${CONFIG_FILE}:1: invalid worktree_path '{type}/{user}/{name}': unknown placeholder '{user}'; known: {type}, {name}, {branch}" ]
+}
+
+# Runs config_load_ref against the git directory $1 and prints some values.
+run_config_load_ref() {
+  run --separate-stderr "${GITFLOW_TEST_BASH:-bash}" -c '
+    set -euo pipefail
+    . "$GITFLOW_ROOT/lib/core.sh"
+    . "$GITFLOW_ROOT/lib/config.sh"
+    config_load_ref "$1"
+    printf "main=%s\n" "$GF_MAIN_BRANCH"
+    printf "worktree_path=%s\n" "$GF_WORKTREE_PATH"
+  ' _ "$@"
+}
+
+# Commits .gitflow-toolkit with the content of stdin on develop and pushes
+# it; local develop then goes back to its previous commit.
+push_develop_config() {
+  git switch --quiet develop
+  cat >.gitflow-toolkit
+  git add .gitflow-toolkit
+  git commit --quiet -m "chore: config"
+  git push --quiet origin develop
+  git reset --quiet --hard HEAD~1
+}
+
+@test "config_load_ref reads .gitflow-toolkit from the remote develop branch" {
+  create_scenario
+  printf 'main_branch=trunk\nworktree_path=wt/{name}\n' | push_develop_config
+
+  run_config_load_ref "$(git rev-parse --absolute-git-dir)"
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "main=trunk
+worktree_path=wt/{name}" ]
+  [ -z "$stderr" ]
+}
+
+@test "config_load_ref falls back to the local develop branch" {
+  create_scenario
+  git switch --quiet develop
+  printf 'worktree_path=local/{name}\n' >.gitflow-toolkit
+  git add .gitflow-toolkit
+  git commit --quiet -m "chore: config"
+  git update-ref -d refs/remotes/origin/develop
+
+  run_config_load_ref "$(git rev-parse --absolute-git-dir)"
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "main=main
+worktree_path=local/{name}" ]
+}
+
+@test "config_load_ref names the blob in errors" {
+  create_scenario
+  printf '# c\nfoo=bar\n' | push_develop_config
+
+  run_config_load_ref "$(git rev-parse --absolute-git-dir)"
+
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "gitflow: error: origin/develop:.gitflow-toolkit:2: unknown key 'foo'" ]
+}
+
+@test "config_load_ref keeps the defaults when develop has no config" {
+  create_scenario
+
+  run_config_load_ref "$(git rev-parse --absolute-git-dir)"
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "main=main
+worktree_path={type}/{name}" ]
+  [ -z "$stderr" ]
+}
+
+@test "config_load_ref warns and keeps the defaults without a develop branch" {
+  create_scenario
+  git update-ref -d refs/remotes/origin/develop
+  git branch --quiet -D develop
+
+  run_config_load_ref "$(git rev-parse --absolute-git-dir)"
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "main=main
+worktree_path={type}/{name}" ]
+  [ "$stderr" = "gitflow: warning: no develop branch found to read .gitflow-toolkit from; using the defaults" ]
+}
+
+# Loads the config and prints the worktree bootstrap keys.
+run_config_bootstrap() {
+  run --separate-stderr "${GITFLOW_TEST_BASH:-bash}" -c '
+    set -euo pipefail
+    . "$GITFLOW_ROOT/lib/core.sh"
+    . "$GITFLOW_ROOT/lib/config.sh"
+    config_load "$@"
+    printf "submodules=%s\n" "$GF_WORKTREE_SUBMODULES"
+    printf "post_create=%s\n" "$GF_WORKTREE_POST_CREATE"
+  ' _ "$@"
+}
+
+@test "worktree bootstrap keys default to auto and no hook" {
+  cd "${BATS_TEST_TMPDIR}"
+
+  run_config_bootstrap
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "submodules=auto
+post_create=" ]
+}
+
+@test "worktree bootstrap keys are read and validated" {
+  printf 'worktree_submodules=never\nworktree_post_create=scripts/bootstrap\n' >"${BATS_TEST_TMPDIR}/.gitflow-toolkit"
+  run_config_bootstrap "${BATS_TEST_TMPDIR}/.gitflow-toolkit"
+  [ "$status" -eq 0 ]
+  [ "$output" = "submodules=never
+post_create=scripts/bootstrap" ]
+
+  printf 'worktree_submodules=sometimes\n' >"${BATS_TEST_TMPDIR}/.gitflow-toolkit"
+  run_config_bootstrap "${BATS_TEST_TMPDIR}/.gitflow-toolkit"
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "gitflow: error: ${BATS_TEST_TMPDIR}/.gitflow-toolkit:1: invalid worktree_submodules 'sometimes': expected auto, always or never" ]
+
+  printf 'worktree_post_create=../evil\n' >"${BATS_TEST_TMPDIR}/.gitflow-toolkit"
+  run_config_bootstrap "${BATS_TEST_TMPDIR}/.gitflow-toolkit"
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "gitflow: error: ${BATS_TEST_TMPDIR}/.gitflow-toolkit:1: invalid worktree_post_create '../evil': must be a relative path without '..'" ]
+}

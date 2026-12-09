@@ -99,6 +99,9 @@ status_collect() {
   STATUS_REPO_ROOT="$(git rev-parse --show-toplevel)"
   STATUS_GIT_DIR="$(git rev-parse --absolute-git-dir)"
   STATUS_GIT_COMMON_DIR="$(git_physical_dir "$(git rev-parse --git-common-dir)")"
+  wt_discover
+  wt_load_registry
+  STATUS_WORKTREE_COUNT="$(wt_worktree_count)"
   STATUS_BRANCH="$(git_current_branch)" || STATUS_BRANCH=''
   STATUS_BRANCH_TYPE="$(status_branch_type "$STATUS_BRANCH")"
   STATUS_OPERATION="$(git_operation_in_progress)"
@@ -319,6 +322,7 @@ EOF_BRANCHES
   json_result_set repoRoot "$(json_str "$STATUS_REPO_ROOT")"
   json_result_set gitDir "$(json_str "$STATUS_GIT_DIR")"
   json_result_set gitCommonDir "$(json_str "$STATUS_GIT_COMMON_DIR")"
+  json_result_set layout "$(wt_layout_json)"
   json_result_set branch "$(status_json_str "$STATUS_BRANCH")"
   json_result_set branchType "$(json_str "$STATUS_BRANCH_TYPE")"
   json_result_set operation "$(status_json_str "$STATUS_OPERATION")"
@@ -385,6 +389,11 @@ EOF_BRANCHES
   fi
 
   status_line "Repository" "$STATUS_REPO_ROOT"
+  if [ "$WT_LAYOUT" = container ] || [ "$STATUS_WORKTREE_COUNT" -gt 1 ]; then
+    local noun=worktrees
+    [ "$STATUS_WORKTREE_COUNT" -ne 1 ] || noun=worktree
+    status_line "Layout" "${WT_LAYOUT}, ${STATUS_WORKTREE_COUNT} ${noun} ($(wt_root))"
+  fi
   status_line "Branch" "$branch"
   status_line "Operation" "$STATUS_OPERATION"
   status_line "Working tree" "$tree"

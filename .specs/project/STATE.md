@@ -1,7 +1,7 @@
 # State
 
-**Last Updated:** 2026-12-08
-**Current Work:** ide-integration implemented (D1–D5): D5 (`feat/mcp-server`) adds the MCP server (`packages/mcp`, `@codibre/gitflow-toolkit-mcp`, `mcp-v*` publish workflow) and its registration from the extension (VS Code 1.101+). First publishes of the extension and the MCP server wait for CLI 0.4.0 on `main`, the `codibre` Marketplace publisher, Open VSX namespace and npm organization, and the `VSCE_PAT`/`OVSX_PAT`/`NPM_TOKEN` secrets. Still to verify: Cursor (extension MCP registration and `.cursor/mcp.json`), the first workflow dry runs from the default branch. github-release implemented (`chore/github-release`, last of the stack): `release.yml` publishes the GitHub Release of each `vX.Y.Z` tag (`scripts/github-release.sh`), and a manual run backfills the missing ones; after merge, a maintainer runs it once by hand to create `v0.2.0`/`v0.3.0` and move "Latest" off `v0.1.0`.
+**Last Updated:** 2026-12-09
+**Current Work:** worktree-support specified (AD-018), slices A/B/C planned in `features/worktree-support/tasks.md`. Previously: ide-integration implemented (D1–D5): D5 (`feat/mcp-server`) adds the MCP server (`packages/mcp`, `@codibre/gitflow-toolkit-mcp`, `mcp-v*` publish workflow) and its registration from the extension (VS Code 1.101+). First publishes of the extension and the MCP server wait for CLI 0.4.0 on `main`, the `codibre` Marketplace publisher, Open VSX namespace and npm organization, and the `VSCE_PAT`/`OVSX_PAT`/`NPM_TOKEN` secrets. Still to verify: Cursor (extension MCP registration and `.cursor/mcp.json`), the first workflow dry runs from the default branch. github-release implemented (`chore/github-release`, last of the stack): `release.yml` publishes the GitHub Release of each `vX.Y.Z` tag (`scripts/github-release.sh`), and a manual run backfills the missing ones; after merge, a maintainer runs it once by hand to create `v0.2.0`/`v0.3.0` and move "Latest" off `v0.1.0`.
 
 ---
 
@@ -125,6 +125,13 @@
 **Reason:** `npx -y @codibre/gitflow-toolkit-mcp` works with only git and bash, behaves like the extension (AD-016), and lets the publish workflow refuse a CLI older than `minCliVersion`; feature detection keeps older VS Code versions and other editors supported.
 **Trade-off:** The design first planned a package without the CLI; now a CLI fix reaches MCP users only with a new package release. The npm package carries the CLI files but installs no `gitflow` command, so AD-003 still holds for the CLI. Cursor's support for the registration API is unverified.
 **Impact:** `packages/mcp`, `publish-mcp.yml` (Environment `npm`, secret `NPM_TOKEN`), `scripts/verify-package-release.sh` shared by both publish workflows, `packages/vscode/src/mcp.ts` and `contributes.mcpServerDefinitionProviders`.
+
+### AD-018: Worktree support scope (2026-12-09)
+
+**Decision:** `gitflow worktree` is a native optional command (Milestone 4, slices A/B/C). It supports the container layout (bare common dir, `.bare` name not required) and the clone layout (default root: sibling `<clone>.worktrees`), and runs from the container directory, reading `.gitflow-toolkit` from the `<remote>/<develop>` blob. `--json` is the only machine-readable output (no tab-separated porcelain). `status --json` gains an additive `layout` field. The extension classifies each folder as repository, worktree or container; in worktree layouts every start creates a worktree, in plain repositories `start` is unchanged.
+**Reason:** The extension cannot recognize a container without CLI support from a non-work-tree directory; one JSON contract serves the extension, MCP and scripts; non-users of worktrees must see no change.
+**Trade-off:** Config read from the container directory ignores a remote/develop override inside the blob itself; the extension never offers an in-place start in worktree layouts.
+**Impact:** `lib/worktree.sh`, `lib/commands/worktree.sh`, `config_parse` split, `status` layout, client worktree methods, extension layout probe and Worktrees view. See `features/worktree-support/`.
 
 ---
 

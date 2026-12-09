@@ -6,11 +6,23 @@ function getter(values: Record<string, unknown>): (key: string) => unknown {
 }
 
 describe('settings', () => {
-  it('reads the four settings with defaults', () => {
-    expect(readSettings(getter({}))).toEqual({ cliPath: undefined, bashPath: undefined, statusFetch: false, timeoutSeconds: 120 });
+  it('reads the settings with defaults', () => {
+    expect(readSettings(getter({}))).toEqual({
+      cliPath: undefined,
+      bashPath: undefined,
+      statusFetch: false,
+      timeoutSeconds: 120,
+      worktreeOpenAfterCreate: 'ask',
+    });
     expect(
-      readSettings(getter({ cliPath: ' /opt/gitflow/bin/gitflow ', bashPath: '', statusFetch: true, timeoutSeconds: 1 })),
-    ).toEqual({ cliPath: '/opt/gitflow/bin/gitflow', bashPath: undefined, statusFetch: true, timeoutSeconds: 5 });
+      readSettings(
+        getter({ cliPath: ' /opt/gitflow/bin/gitflow ', bashPath: '', statusFetch: true, timeoutSeconds: 1, 'worktree.openAfterCreate': 'newWindow' }),
+      ),
+    ).toEqual({ cliPath: '/opt/gitflow/bin/gitflow', bashPath: undefined, statusFetch: true, timeoutSeconds: 5, worktreeOpenAfterCreate: 'newWindow' });
+  });
+
+  it('falls back to ask for an unknown openAfterCreate value', () => {
+    expect(readSettings(getter({ 'worktree.openAfterCreate': 'sometimes' })).worktreeOpenAfterCreate).toBe('ask');
   });
 
   it('caps the status timeout', () => {

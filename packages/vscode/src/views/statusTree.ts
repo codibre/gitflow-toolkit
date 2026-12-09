@@ -2,6 +2,7 @@ import type { StatusResult } from '@codibre/gitflow-toolkit-client';
 import type { CliSource } from '../bundledCli';
 import type { Repository } from '../repositories';
 import type { RepositoryState } from '../statusStore';
+import { withContainers } from './containers';
 import { REPOSITORY_CONTEXT, type TreeNode } from './node';
 
 const NONE = '-';
@@ -18,7 +19,7 @@ export function statusTree(
   stateOf: (root: string) => RepositoryState | undefined,
   cli?: CliInfo,
 ): TreeNode[] {
-  return repositories.map((repository) => {
+  return withContainers('status', repositories, (repository) => {
     const state = stateOf(repository.root);
     const id = `status:${repository.root}`;
     const children = statusChildren(id, repository.root, state, cli);

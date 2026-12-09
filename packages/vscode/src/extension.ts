@@ -6,12 +6,14 @@ import type { CommandContext } from './commands/context';
 import { finish, sync, tag } from './commands/finish';
 import { openPullRequest, showActions } from './commands/navigation';
 import { startHotfix, startRelease, startWork } from './commands/start';
+import { addWorktree, addWorktreeToWorkspace, openWorktree, removeWorktree, revealWorktree } from './commands/worktree';
+import { probeFolder } from './layout';
 import { type GitApiLike, GitWatcher } from './gitWatcher';
 import { RepositoryLock } from './lock';
 import { cursorMcpApi, mcpApi, registerMcpServer } from './mcp';
 import { editorPath } from './paths';
 import { formatCommandEvent } from './output';
-import type { GitflowApi, Notifier, Prompter } from './ports';
+import type { GitflowApi, Notifier, Prompter, WorkspaceFolders } from './ports';
 import { type Repository, RepositoryRegistry } from './repositories';
 import { clientOptions, readSettings, type Settings, statusTimeoutMs } from './settings';
 import { SetupErrorReporter } from './setupErrors';
@@ -21,6 +23,7 @@ import { actionsTree } from './views/actionsTree';
 import type { TreeNode } from './views/node';
 import { type CliInfo, statusTree } from './views/statusTree';
 import { NodeTreeProvider } from './views/treeProvider';
+import { worktreesTree } from './views/worktreesTree';
 import { vscodeNotifier, vscodeOpener, vscodeProgress, vscodePrompter } from './vscodePorts';
 
 /**
@@ -69,6 +72,9 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
     finish: (cwd, options) => client.finish(cwd, options),
     sync: (cwd, options) => client.sync(cwd, options),
     tag: (cwd, options) => client.tag(cwd, options),
+    worktreeList: (cwd, options) => client.worktreeList(cwd, options),
+    worktreeAdd: (cwd, request, options) => client.worktreeAdd(cwd, request, options),
+    worktreeRemove: (cwd, request, options) => client.worktreeRemove(cwd, request, options),
   };
 
   const store = new StatusStore((root) => gitflow.status(root, { fetch: settings.statusFetch, timeoutMs: statusTimeoutMs(settings) }), {
@@ -76,9 +82,11 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
   });
   const registry = new RepositoryRegistry(async (folder) => {
     try {
-      const status = await gitflow.status(folder, { timeoutMs: statusTimeoutMs(settings) });
-      store.set(status.repoRoot, status);
-      return status.repoRoot;
+      const probe = await probeFolder(gitflow, folder, { timeoutMs: statusTimeoutMs(settings) });
+      if (probe?.status !== undefined) {
+        store.set(probe.status.repoRoot, probe.status);
+      }
+      return probe;
     } catch (error) {
       // A folder outside any repository fails with a command error (logged
       // with the run); setup errors are reported once.
@@ -90,6 +98,21 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
   });
   context.subscriptions.push(store);
 
+  // Workspace folders in VS Code terms (WT-XMGT open/add/reveal).
+  const workspace: WorkspaceFolders = {
+    openInNewWindow: async (path) => {
+      await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(path), { forceNewWindow: true });
+    },
+    addToWorkspace: async (path) => {
+      const start = vscode.workspace.workspaceFolders?.length ?? 0;
+      vscode.workspace.updateWorkspaceFolders(start, 0, { uri: vscode.Uri.file(path) });
+    },
+    reveal: async (path) => {
+      await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(path));
+    },
+    current: () => (vscode.workspace.workspaceFolders ?? []).filter((folder) => folder.uri.scheme === 'file').map((folder) => folder.uri.fsPath),
+  };
+
   let scanning: Promise<unknown> = Promise.resolve();
   const rescan = (): Promise<unknown> => {
     const folders = (vscode.workspace.workspaceFolders ?? [])
@@ -99,10 +122,44 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
     return scanning;
   };
 
+  // Worktrees added or removed outside the extension (WT-EXT-07): watch
+  // <commonDir>/worktrees of each group and rescan, debounced.
+  const worktreeWatchers = new Map<string, vscode.Disposable>();
+  let rescanTimer: ReturnType<typeof setTimeout> | undefined;
+  const scheduleRescan = (): void => {
+    clearTimeout(rescanTimer);
+    rescanTimer = setTimeout(() => void rescan(), 500);
+  };
+  const watchWorktrees = (): void => {
+    const wanted = new Set(registry.groups().map((group) => group.commonDir));
+    for (const [dir, disposable] of worktreeWatchers) {
+      if (!wanted.has(dir)) {
+        disposable.dispose();
+        worktreeWatchers.delete(dir);
+      }
+    }
+    for (const dir of wanted) {
+      if (!worktreeWatchers.has(dir)) {
+        const fileWatcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(dir), 'worktrees/*'));
+        fileWatcher.onDidCreate(scheduleRescan);
+        fileWatcher.onDidDelete(scheduleRescan);
+        worktreeWatchers.set(dir, fileWatcher);
+      }
+    }
+  };
+  context.subscriptions.push({
+    dispose: () => {
+      clearTimeout(rescanTimer);
+      worktreeWatchers.forEach((disposable) => disposable.dispose());
+    },
+  });
+
   // Views and status bar.
   const stateOf = (root: string) => store.get(root);
-  const statusView = new NodeTreeProvider(() => statusTree(registry.list(), stateOf, cli));
-  const actionsView = new NodeTreeProvider(() => actionsTree(registry.list(), stateOf));
+  const ensureStatus = (root: string): void => store.ensure(root);
+  const statusView = new NodeTreeProvider(() => statusTree(registry.list(), stateOf, cli), ensureStatus);
+  const actionsView = new NodeTreeProvider(() => actionsTree(registry.list(), stateOf), ensureStatus);
+  const worktreesView = new NodeTreeProvider(() => worktreesTree(registry.groups(), workspace.current()));
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   statusBar.name = 'Gitflow';
   const renderStatusBar = (): void => {
@@ -119,6 +176,7 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
   const render = (): void => {
     statusView.refresh();
     actionsView.refresh();
+    worktreesView.refresh();
     renderStatusBar();
   };
   context.subscriptions.push(
@@ -127,6 +185,8 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
     statusBar,
     vscode.window.registerTreeDataProvider('gitflow.status', statusView),
     vscode.window.registerTreeDataProvider('gitflow.actions', actionsView),
+    worktreesView,
+    vscode.window.registerTreeDataProvider('gitflow.worktrees', worktreesView),
     vscode.window.onDidChangeActiveTextEditor(renderStatusBar),
   );
 
@@ -157,6 +217,8 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
       render();
     }),
     registry.onDidChange(() => {
+      void vscode.commands.executeCommand('setContext', 'gitflow.hasWorktrees', registry.groups().length > 0);
+      watchWorktrees();
       const roots = new Set(registry.list().map((repository) => repository.root));
       for (const root of store.roots()) {
         if (!roots.has(root)) {
@@ -220,6 +282,9 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
     output,
     setup,
     pullRequests: new Map(),
+    workspace,
+    openAfterCreate: () => settings.worktreeOpenAfterCreate,
+    refreshWorktrees: () => void rescan(),
   };
   const commands: Record<string, (target?: unknown) => unknown> = {
     'gitflow.status.refresh': async (target) => {
@@ -233,6 +298,12 @@ export function activate(context: vscode.ExtensionContext): GitflowExtensionApi 
     'gitflow.sync': sync(commandContext),
     'gitflow.tag': tag(commandContext),
     'gitflow.openPullRequest': openPullRequest(commandContext),
+    'gitflow.worktree.add': addWorktree(commandContext),
+    'gitflow.worktree.open': openWorktree(commandContext),
+    'gitflow.worktree.addToWorkspace': addWorktreeToWorkspace(commandContext),
+    'gitflow.worktree.reveal': revealWorktree(commandContext),
+    'gitflow.worktree.remove': removeWorktree(commandContext),
+    'gitflow.worktrees.refresh': () => rescan(),
     'gitflow.showOutput': () => output.show(),
     'gitflow.showActions': showActions(commandContext, (command, ...args) => Promise.resolve(vscode.commands.executeCommand(command, ...args))),
   };

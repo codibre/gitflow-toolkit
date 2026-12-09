@@ -9,7 +9,7 @@ setup() {
 assert_overall_help() {
   [[ "$1" == *"usage: gitflow <command> [options]"* ]]
   local cmd
-  for cmd in start finish sync tag status help; do
+  for cmd in start finish sync tag status worktree help; do
     [[ "$1" == *"  ${cmd} "* ]]
   done
   [[ "$1" == *"-h, --help"* ]]
@@ -152,7 +152,7 @@ assert_overall_help() {
 
 @test "every command help mentions --json" {
   local cmd
-  for cmd in start finish sync tag status; do
+  for cmd in start finish sync tag status worktree; do
     run --separate-stderr gitflow help "$cmd"
     [ "$status" -eq 0 ]
     [[ "$output" == *"--json"* ]] || { echo "no --json in $cmd"; return 1; }
@@ -204,7 +204,7 @@ assert_overall_help() {
 
 @test "help text fits in 80 columns" {
   local cmd line
-  for cmd in '' start finish sync tag status help; do
+  for cmd in '' start finish sync tag status worktree help; do
     run --separate-stderr gitflow help ${cmd:+"$cmd"}
     [ "$status" -eq 0 ]
     while IFS= read -r line; do
@@ -218,4 +218,25 @@ assert_overall_help() {
 
   [ "$status" -eq 0 ]
   [ "$output" = "$(cat "${GITFLOW_ROOT}/VERSION")" ]
+}
+
+@test "worktree help describes the subcommands, layouts and keys" {
+  run --separate-stderr gitflow worktree --help
+
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  [[ "$output" == "usage: gitflow worktree add <type> <name>"* ]]
+  local word
+  for word in "worktree list" "worktree path" container clone .bare "<clone>.worktrees" \
+    worktree_root worktree_path "{type}" "{name}" "{branch}" --json \
+    "worktree remove" "add release" "add hotfix" --major --version --no-bootstrap \
+    --no-hooks --trust-hooks gitflow.trustHooks gitflow.worktreePostCreate \
+    worktree_submodules worktree_post_create --force --delete-branch --offline GITFLOW_BRANCH; do
+    [[ "$output" == *"$word"* ]] || { echo "missing: $word"; return 1; }
+  done
+
+  local expected="$output"
+  run --separate-stderr gitflow help worktree
+  [ "$status" -eq 0 ]
+  [ "$output" = "$expected" ]
 }

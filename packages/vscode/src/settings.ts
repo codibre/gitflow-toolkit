@@ -5,7 +5,12 @@ export interface Settings {
   bashPath: string | undefined;
   statusFetch: boolean;
   timeoutSeconds: number;
+  /** What to do with a worktree the extension created. */
+  worktreeOpenAfterCreate: OpenAfterCreate;
 }
+
+export type OpenAfterCreate = 'ask' | 'newWindow' | 'addToWorkspace' | 'none';
+const OPEN_AFTER_CREATE: readonly OpenAfterCreate[] = ['ask', 'newWindow', 'addToWorkspace', 'none'];
 
 /** Status runs on every git change, so it gets a shorter timeout. */
 const STATUS_TIMEOUT_SECONDS = 30;
@@ -21,6 +26,7 @@ export function readSettings(get: (key: string) => unknown): Settings {
     statusFetch: get('statusFetch') === true,
     timeoutSeconds:
       typeof timeout === 'number' && Number.isFinite(timeout) ? Math.max(timeout, MIN_TIMEOUT_SECONDS) : DEFAULT_TIMEOUT_SECONDS,
+    worktreeOpenAfterCreate: openAfterCreate(get('worktree.openAfterCreate')),
   };
 }
 
@@ -48,6 +54,10 @@ export function clientOptions(settings: Settings, context: ClientContext): Gitfl
     env: { ...context.env, GIT_OPTIONAL_LOCKS: '0' },
     onCommand: context.onCommand,
   };
+}
+
+function openAfterCreate(value: unknown): OpenAfterCreate {
+  return OPEN_AFTER_CREATE.find((option) => option === value) ?? 'ask';
 }
 
 function nonEmpty(value: unknown): string | undefined {
