@@ -3,10 +3,15 @@
 # Chooses the version adapter and its file (relative to the repo root) and
 # dispatches get/set to the executables in adapters/.
 
+# With GF_ADAPTER_REF set, files are looked up in that commit instead of the
+# working tree: gitflow worktree resolves the version of a branch before its
+# worktree exists, possibly from a directory that is not a work tree.
 adapter_detect() {
-  local adapter="${GF_VERSION_ADAPTER:-auto}" file="${GF_VERSION_FILE:-}" root
+  local adapter="${GF_VERSION_ADAPTER:-auto}" file="${GF_VERSION_FILE:-}" root=''
 
-  root="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not inside a git work tree"
+  if [ -z "${GF_ADAPTER_REF-}" ]; then
+    root="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not inside a git work tree"
+  fi
 
   if [ "$adapter" = auto ]; then
     if [ -n "$file" ]; then
@@ -20,7 +25,10 @@ adapter_detect() {
     file="$(adapter_default_file "$adapter")"
   fi
 
-  [ -f "$root/$file" ] || die "version file not found in the working tree: $file"
+  if ! adapter_has_file "$root" "$file"; then
+    [ -z "${GF_ADAPTER_REF-}" ] || die "version file not found on '${GF_ADAPTER_REF}': $file"
+    die "version file not found in the working tree: $file"
+  fi
 
   GF_ADAPTER="$adapter"
   GF_ADAPTER_FILE="$file"
@@ -48,7 +56,7 @@ adapter_scan_root() {
 
   for adapter in node python text; do
     candidate="$(adapter_default_file "$adapter")"
-    if [ -f "$root/$candidate" ]; then
+    if adapter_has_file "$root" "$candidate"; then
       count=$((count + 1))
       found="${found:+$found, }$candidate"
       GF_ADAPTER="$adapter"
@@ -61,6 +69,16 @@ adapter_scan_root() {
   fi
   if [ "$count" -eq 0 ]; then
     die "no version file found at the repo root (supported: package.json, pyproject.toml, VERSION); set version_adapter or version_file in .gitflow-toolkit"
+  fi
+}
+
+# adapter_has_file <root> <path>: in the working tree root, or in
+# GF_ADAPTER_REF when it is set.
+adapter_has_file() {
+  if [ -n "${GF_ADAPTER_REF-}" ]; then
+    [ "$(git cat-file -t "${GF_ADAPTER_REF}:$2" 2>/dev/null)" = blob ]
+  else
+    [ -f "$1/$2" ]
   fi
 }
 
@@ -78,7 +96,12 @@ adapter_set() {
 adapter_run() {
   local file="$2" root errfile out status=0
 
-  root="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not inside a git work tree"
+  if ! root="$(git rev-parse --show-toplevel 2>/dev/null)"; then
+    # Reading a file by absolute path (resolve_file_version) needs no work
+    # tree when the adapter is detected on a ref.
+    [ -n "${GF_ADAPTER_REF-}" ] || die "not inside a git work tree"
+    root="$PWD"
+  fi
   errfile="$(mktemp "${TMPDIR:-/tmp}/gitflow-adapter.XXXXXX")" || die "cannot create a temporary file"
 
   out="$(cd "$root" && "$GITFLOW_ROOT/adapters/$GF_ADAPTER" "$@" 2>"$errfile")" || status=$?
