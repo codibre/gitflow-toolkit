@@ -97,7 +97,7 @@ This feature adds an optional `gitflow worktree` command that creates, lists, lo
 
 **Acceptance Criteria**:
 
-1. `gitflow status --json` SHALL add `result.layout` with `kind` (`container` or `clone`), `commonDir`, `worktreeRoot` (absolute, after configuration) and `worktreeCount` (registered worktrees, including the main one; a container's bare repository is not counted). This is an additive change within `schemaVersion` 1 (AD-013).
+1. `gitflow status --json` SHALL add `result.layout` with `kind` (`container` or `clone`), `commonDir`, `worktreeRoot` (absolute, after configuration), `worktreeCount` (registered worktrees, including the main one; a container's bare repository is not counted) and, for a container, `containerDir`. This is an additive change within `schemaVersion` 1 (AD-013).
 2. The human output of `status` SHALL show the layout on one line only when `kind` is `container` or `worktreeCount` is greater than 1.
 3. `status` run from the container directory SHALL keep failing as STAT-06; the extension uses `gitflow worktree list --json` there (WT-EXT-01).
 
@@ -112,7 +112,7 @@ This feature adds an optional `gitflow worktree` command that creates, lists, lo
 **Acceptance Criteria**:
 
 1. Every subcommand SHALL accept `--json` and then print exactly one AD-013 envelope with `command` = `worktree <subcommand>`.
-2. `worktree list --json` SHALL return `result.layout` (as WT-STAT-01, plus `containerDir` when the layout is `container`) and `result.worktrees`: one object per registered worktree with `path`, `branch` (or `null`), `branchType` (as STAT-02), `head`, `main` (the main worktree of a clone), `current` (contains the current directory), `detached`, `locked` (reason string or `false`), `prunable`, and `dirty` (`null` when prunable).
+2. `worktree list --json` SHALL return `result.layout` (as WT-STAT-01) and `result.worktrees`: one object per registered worktree with `path`, `branch` (or `null`), `branchType` (as STAT-02), `head`, `main` (the main worktree of a clone), `current` (contains the current directory), `detached`, `locked` (reason string or `false`), `prunable`, and `dirty` (`null` when prunable).
 3. `worktree add --json` SHALL return `path`, `branch`, `type`, `name`, `base` (or `null` when attaching), `created` (`false` when resuming), `version` and `pushed` (release/hotfix only), and `bootstrap` (`{submodules, repoHook, userHook}`, each `ran`, `skipped`, `untrusted`, `failed` or `none`). On a bootstrap failure the partial result SHALL still include `path`.
 4. `worktree path --json` SHALL exit zero and return `path` and `registered` (boolean); human mode keeps exit status 1 for a missing worktree (WT-PATH-02).
 5. `worktree remove --json` SHALL return `path`, `branch` and `branchDeleted`.
@@ -368,19 +368,19 @@ Tests are proposed names; status becomes **Verified** when the tests pass on the
 
 | Requirement ID | Story | Slice | Status | Tests (proposed) |
 | --- | --- | --- | --- | --- |
-| WT-ADD-01..09 | Create a worktree for a work branch | A | Pending | `test/worktree-add.bats` |
-| WT-LAY-01..09 | Layout detection and path template | A | Pending | `test/worktree-layout.bats`, `test/config.bats` |
-| WT-STAT-01..03 | Layout in `gitflow status` | A | Pending | `test/status.bats` |
-| WT-JSON-01..05 | Machine-readable output | A (list, path, add work), B (add versioned, remove) | Pending | `test/worktree-*.bats`, `packages/client/test/worktree.test.ts` |
-| WT-LIST-01..04 | List worktrees | A | Pending | `test/worktree-list.bats` |
-| WT-PATH-01..03 | Print a worktree path | A | Pending | `test/worktree-list.bats` |
+| WT-ADD-01..09 | Create a worktree for a work branch | A | Verified | `test/worktree-add.bats` |
+| WT-LAY-01..09 | Layout detection and path template | A | Verified | `test/worktree-layout.bats`, `test/worktree-add.bats`, `test/config.bats` |
+| WT-STAT-01..03 | Layout in `gitflow status` | A | Verified | `test/status.bats` |
+| WT-JSON-01..05 | Machine-readable output | A (list, path, add work), B (add versioned, remove) | Verified for A (01, 02, 03 for work branches, 04) | `test/worktree-*.bats`, `packages/client/test/worktree.test.ts` |
+| WT-LIST-01..04 | List worktrees | A | Verified | `test/worktree-list.bats` |
+| WT-PATH-01..03 | Print a worktree path | A | Verified | `test/worktree-list.bats` |
 | WT-VER-01..06 | Create a release or hotfix worktree | B | Pending | `test/worktree-versioned.bats` |
 | WT-RES-01..06 | Resumable bootstrap | B | Pending | `test/worktree-bootstrap.bats` |
 | WT-SUB-01..04 | Submodules at the branch's gitlinks | B | Pending | `test/worktree-bootstrap.bats` |
 | WT-HOOK-01..08 | Post-create hook | B | Pending | `test/worktree-hooks.bats` |
 | WT-RM-01..06 | Remove a worktree safely | B | Pending | `test/worktree-remove.bats` |
-| WT-HELP-01 | Help | A, B | Pending | `test/help.bats` |
-| WT-CONF (keys) | Configuration keys (see `design.md`) | A, B | Pending | `test/config.bats` |
+| WT-HELP-01 | Help | A, B | Verified for A | `test/help.bats` |
+| WT-CONF (keys) | Configuration keys (see `design.md`) | A, B | Verified for A (`worktree_root`, `worktree_path`) | `test/config.bats` |
 | WT-EXT-01..07 | Recognize the workspace layout in the extension | C | Pending | `packages/vscode/test/unit/layout.test.ts`, `worktreesView.test.ts` |
 | WT-XSTART-01..05 | Start always creates a worktree in worktree layouts | C | Pending | `packages/vscode/test/unit/start.test.ts` |
 | WT-XMGT-01..05 | Manage worktrees from the editor | C | Pending | `packages/vscode/test/unit/worktreeCommands.test.ts` |
