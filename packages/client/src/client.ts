@@ -3,7 +3,7 @@ import { type ProcessOutput, runCommand } from './exec.js';
 import { type Host, nodeHost } from './host.js';
 import { GitflowCommandError } from './errors.js';
 import { locateCli } from './locate.js';
-import { canonicalStatusPaths } from './paths.js';
+import { canonicalPath, canonicalStatusPaths } from './paths.js';
 import type {
   CommandName,
   FinishResult,
@@ -12,6 +12,14 @@ import type {
   StatusResult,
   SyncResult,
   TagResult,
+  WorktreeAddOptions,
+  WorktreeAddRequest,
+  WorktreeAddResult,
+  WorktreeListResult,
+  WorktreePathResult,
+  WorktreeRemoveRequest,
+  WorktreeRemoveResult,
+  WorktreeTarget,
 } from './types.js';
 import { MIN_CLI_VERSION, VersionChecker } from './version.js';
 
@@ -119,6 +127,54 @@ export class GitflowClient {
     return this.run('tag', [], cwd, options);
   }
 
+  /** Never fetches nor changes anything. On Windows paths are canonical. */
+  async worktreeList(cwd: string, options: CallOptions = {}): Promise<WorktreeListResult> {
+    const result = await this.run<WorktreeListResult>('worktree list', [], cwd, options);
+    if (this.host.platform !== 'win32') {
+      return result;
+    }
+    return {
+      ...result,
+      layout: this.canonicalLayout(result.layout),
+      worktrees: result.worktrees.map((worktree) => ({ ...worktree, path: canonicalPath(worktree.path, 'win32') })),
+    };
+  }
+
+  async worktreeAdd(cwd: string, request: WorktreeAddRequest, options: WorktreeAddOptions & CallOptions = {}): Promise<WorktreeAddResult> {
+    const args = worktreeAddArguments(request, options);
+    const result = await this.run<WorktreeAddResult>('worktree add', args, cwd, options);
+    return this.host.platform === 'win32' ? { ...result, path: canonicalPath(result.path, 'win32') } : result;
+  }
+
+  worktreePath(cwd: string, target: WorktreeTarget, options: CallOptions = {}): Promise<WorktreePathResult> {
+    return this.run('worktree path', [target.type, target.name], cwd, options);
+  }
+
+  worktreeRemove(cwd: string, request: WorktreeRemoveRequest, options: CallOptions = {}): Promise<WorktreeRemoveResult> {
+    const args = [request.type, request.name];
+    if (request.force === true) {
+      args.push('--force');
+    }
+    if (request.deleteBranch === true) {
+      args.push('--delete-branch');
+    }
+    if (request.offline === true) {
+      args.push('--offline');
+    }
+    return this.run('worktree remove', args, cwd, options);
+  }
+
+  private canonicalLayout(layout: WorktreeListResult['layout']): WorktreeListResult['layout'] {
+    const canonical = { ...layout };
+    for (const field of ['commonDir', 'worktreeRoot', 'containerDir'] as const) {
+      const value: unknown = layout[field];
+      if (typeof value === 'string') {
+        canonical[field] = canonicalPath(value, 'win32');
+      }
+    }
+    return canonical;
+  }
+
   private async locate(): Promise<ResolvedCli> {
     const cli = locateCli(this.options, this.host);
     const bash = locateBash(this.options, this.host);
@@ -157,7 +213,7 @@ export class GitflowClient {
     } finally {
       this.notify({
         command,
-        args: [command, ...args, '--json'],
+        args: [...command.split(' '), ...args, '--json'],
         cwd,
         durationMs: Date.now() - started,
         exitCode: output?.exitCode ?? null,
@@ -176,6 +232,24 @@ export class GitflowClient {
       // An observer (e.g. a logger) must never change the outcome of a command.
     }
   }
+}
+
+/** The arguments of `worktree add`; throws TypeError on a malformed request. */
+export function worktreeAddArguments(request: WorktreeAddRequest, options: WorktreeAddOptions = {}): string[] {
+  const args =
+    'existing' in request && (request.type === 'release' || request.type === 'hotfix')
+      ? [request.type, request.existing]
+      : startArguments(request as StartRequest);
+  if (options.bootstrap === false) {
+    args.push('--no-bootstrap');
+  }
+  if (options.hooks === false) {
+    args.push('--no-hooks');
+  }
+  if (options.trustHooks === true) {
+    args.push('--trust-hooks');
+  }
+  return args;
 }
 
 /** The CLI arguments of a start request; throws TypeError on a malformed request. */

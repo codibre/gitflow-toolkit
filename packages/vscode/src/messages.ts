@@ -8,6 +8,7 @@ import {
   type StartResult,
   type SyncResult,
   type TagResult,
+  type WorktreeAddResult,
 } from '@codibre/gitflow-toolkit-client';
 import { RepositoryBusyError } from './lock';
 
@@ -22,6 +23,16 @@ export function startOutcome(result: StartResult): Outcome {
   const version = result.version === undefined ? '' : ` (version ${result.version})`;
   const pushed = result.pushed ? ' and pushed it' : '';
   return { message: `Started ${result.branch}${version} from ${result.base}${pushed}.` };
+}
+
+export function worktreeOutcome(result: WorktreeAddResult): Outcome {
+  if (!result.created) {
+    return { message: `The worktree of ${result.branch} is ready at ${result.path}.` };
+  }
+  const version = result.version === undefined ? '' : ` (version ${result.version})`;
+  const from = result.base === null ? '' : ` from ${result.base}`;
+  const pushed = result.pushed === true ? ', pushed it,' : '';
+  return { message: `Created ${result.branch}${version}${from}${pushed} in a new worktree at ${result.path}.` };
 }
 
 export function finishOutcome(result: FinishResult): Outcome {

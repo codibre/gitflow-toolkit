@@ -6,6 +6,12 @@ import type {
   StatusResult,
   SyncResult,
   TagResult,
+  WorktreeAddOptions,
+  WorktreeAddRequest,
+  WorktreeAddResult,
+  WorktreeListResult,
+  WorktreeRemoveRequest,
+  WorktreeRemoveResult,
 } from '@codibre/gitflow-toolkit-client';
 
 /** The part of GitflowClient the extension uses; faked in unit tests. */
@@ -15,6 +21,21 @@ export interface GitflowApi {
   finish(cwd: string, options?: CallOptions): Promise<FinishResult>;
   sync(cwd: string, options?: CallOptions): Promise<SyncResult>;
   tag(cwd: string, options?: CallOptions): Promise<TagResult>;
+  worktreeList(cwd: string, options?: CallOptions): Promise<WorktreeListResult>;
+  worktreeAdd(cwd: string, request: WorktreeAddRequest, options?: WorktreeAddOptions & CallOptions): Promise<WorktreeAddResult>;
+  worktreeRemove(cwd: string, request: WorktreeRemoveRequest, options?: CallOptions): Promise<WorktreeRemoveResult>;
+}
+
+/** Workspace and window operations on folders. */
+export interface WorkspaceFolders {
+  /** Opens the folder in a new window. */
+  openInNewWindow(path: string): Promise<void>;
+  /** Adds the folder to the current workspace. */
+  addToWorkspace(path: string): Promise<void>;
+  /** Shows the folder in the operating system's file manager. */
+  reveal(path: string): Promise<void>;
+  /** The paths of the current workspace folders. */
+  current(): string[];
 }
 
 export interface PickItem<T> {
