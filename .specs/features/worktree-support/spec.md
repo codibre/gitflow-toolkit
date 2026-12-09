@@ -371,16 +371,16 @@ Tests are proposed names; status becomes **Verified** when the tests pass on the
 | WT-ADD-01..09 | Create a worktree for a work branch | A | Verified | `test/worktree-add.bats` |
 | WT-LAY-01..09 | Layout detection and path template | A | Verified | `test/worktree-layout.bats`, `test/worktree-add.bats`, `test/config.bats` |
 | WT-STAT-01..03 | Layout in `gitflow status` | A | Verified | `test/status.bats` |
-| WT-JSON-01..05 | Machine-readable output | A (list, path, add work), B (add versioned, remove) | Verified for A (01, 02, 03 for work branches, 04) | `test/worktree-*.bats`, `packages/client/test/worktree.test.ts` |
+| WT-JSON-01..05 | Machine-readable output | A (list, path, add work), B (add versioned, remove) | Verified | `test/worktree-*.bats`, `packages/client/test/worktree.test.ts` |
 | WT-LIST-01..04 | List worktrees | A | Verified | `test/worktree-list.bats` |
 | WT-PATH-01..03 | Print a worktree path | A | Verified | `test/worktree-list.bats` |
-| WT-VER-01..06 | Create a release or hotfix worktree | B | Pending | `test/worktree-versioned.bats` |
-| WT-RES-01..06 | Resumable bootstrap | B | Pending | `test/worktree-bootstrap.bats` |
-| WT-SUB-01..04 | Submodules at the branch's gitlinks | B | Pending | `test/worktree-bootstrap.bats` |
-| WT-HOOK-01..08 | Post-create hook | B | Pending | `test/worktree-hooks.bats` |
-| WT-RM-01..06 | Remove a worktree safely | B | Pending | `test/worktree-remove.bats` |
-| WT-HELP-01 | Help | A, B | Verified for A | `test/help.bats` |
-| WT-CONF (keys) | Configuration keys (see `design.md`) | A, B | Verified for A (`worktree_root`, `worktree_path`) | `test/config.bats` |
+| WT-VER-01..06 | Create a release or hotfix worktree | B | Verified | `test/worktree-versioned.bats` |
+| WT-RES-01..06 | Resumable bootstrap | B | Verified | `test/worktree-bootstrap.bats`, `test/worktree-add.bats` |
+| WT-SUB-01..04 | Submodules at the branch's gitlinks | B | Verified | `test/worktree-bootstrap.bats` |
+| WT-HOOK-01..08 | Post-create hook | B | Verified | `test/worktree-bootstrap.bats` |
+| WT-RM-01..06 | Remove a worktree safely | B | Verified | `test/worktree-remove.bats` |
+| WT-HELP-01 | Help | A, B | Verified | `test/help.bats` |
+| WT-CONF (keys) | Configuration keys (see `design.md`) | A, B | Verified | `test/config.bats` |
 | WT-EXT-01..07 | Recognize the workspace layout in the extension | C | Pending | `packages/vscode/test/unit/layout.test.ts`, `worktreesView.test.ts` |
 | WT-XSTART-01..05 | Start always creates a worktree in worktree layouts | C | Pending | `packages/vscode/test/unit/start.test.ts` |
 | WT-XMGT-01..05 | Manage worktrees from the editor | C | Pending | `packages/vscode/test/unit/worktreeCommands.test.ts` |

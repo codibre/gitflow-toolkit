@@ -6,20 +6,22 @@
 WT_ADD_USAGE="usage: gitflow worktree add <type> <name> | release [--major | --version X.Y.Z] | hotfix"
 WT_PATH_USAGE="usage: gitflow worktree path <type> <name>"
 WT_LIST_USAGE="usage: gitflow worktree list"
+WT_REMOVE_USAGE="usage: gitflow worktree remove <type> <name> [--force] [--delete-branch] [--offline]"
 
 cmd_worktree() {
-  [ "$#" -gt 0 ] || usage_error "missing subcommand; accepted subcommands: add, list, path"
+  [ "$#" -gt 0 ] || usage_error "missing subcommand; accepted subcommands: add, list, path, remove"
 
   local sub="$1"
   shift
   case "$sub" in
-    add | list | path) worktree_json_command "$sub" ;;
+    add | list | path | remove) worktree_json_command "$sub" ;;
   esac
   case "$sub" in
     add) worktree_add "$@" ;;
     list) worktree_list "$@" ;;
     path) worktree_path "$@" ;;
-    *) usage_error "unknown subcommand '${sub}'; accepted subcommands: add, list, path" ;;
+    remove) worktree_remove "$@" ;;
+    *) usage_error "unknown subcommand '${sub}'; accepted subcommands: add, list, path, remove" ;;
   esac
 }
 
@@ -517,4 +519,96 @@ worktree_run_hook() {
       GITFLOW_LAYOUT="$WT_LAYOUT" \
       "$@"
   ) >&2
+}
+
+# worktree_remove [--force] [--delete-branch] [--offline] <type> <name>:
+# removes the worktree of the branch only when nothing would be lost: no
+# local changes and every commit integrated into the target branch (by
+# ancestry or by an equivalent patch, so rebase merges count). --force skips
+# both checks. Never deletes a remote branch.
+worktree_remove() {
+  local force=0 delete=0 offline=0 branch i path target here deleted=false
+  local -a positional=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --force) force=1 ;;
+      --delete-branch) delete=1 ;;
+      --offline) offline=1 ;;
+      -*) usage_error "$WT_REMOVE_USAGE" ;;
+      *) positional+=("$1") ;;
+    esac
+    shift
+  done
+  worktree_parse_target "$WT_REMOVE_USAGE" ${positional[@]+"${positional[@]}"}
+  branch="${WT_TYPE}/${WT_NAME}"
+  json_result_set branch "$(json_str "$branch")"
+  json_result_set branchDeleted false
+
+  wt_prepare
+  git_assert_remote
+  wt_load_registry
+  i="$(wt_find_branch "$branch")" || die "no worktree for '${branch}'"
+  path="${WT_PATHS[i]}"
+  json_result_set path "$(json_str "$path")"
+
+  if [ "$WT_LAYOUT" = clone ] && [ "$i" -eq 0 ]; then
+    die "'${path}' is the main worktree of the repository; it cannot be removed"
+  fi
+  if [ "${WT_LOCKED[i]}" -eq 1 ]; then
+    die "'${path}' is locked${WT_LOCK_REASON[i]:+: ${WT_LOCK_REASON[i]}}"
+  fi
+  [ "${WT_PRUNABLE[i]}" -eq 0 ] ||
+    die "'${path}' is a registered worktree whose directory is missing; run 'git worktree prune'"
+  here="$(git_physical_dir .)"
+  case "${here%/}/" in
+    "${path%/}/"*) die "'${path}' contains the current directory; run the command from another directory" ;;
+  esac
+
+  if [ "$force" -eq 0 ]; then
+    [ "$(wt_dirty "$path")" = false ] ||
+      die "'${path}' has uncommitted or untracked changes; commit them or use --force"
+    if [ "$offline" -eq 1 ]; then
+      warn "--offline: checking integration against the remote-tracking refs as they are"
+    else
+      git_fetch
+    fi
+    target="$(git_remote_name)/${GF_DEVELOP_BRANCH}"
+    case "$WT_TYPE" in
+      release | hotfix) target="$(git_remote_name)/${GF_MAIN_BRANCH}" ;;
+    esac
+    git rev-parse --verify --quiet "refs/remotes/${target}" >/dev/null ||
+      die "branch '${target}' not found; cannot check whether '${branch}' is integrated"
+    worktree_integrated "$branch" "$target" ||
+      die "'${branch}' has commits not integrated into '${target}'; use --force to remove it anyway"
+  fi
+
+  # The checks above stand for git's own: --force also lets git remove a
+  # worktree with initialized submodules, which it refuses otherwise.
+  git worktree remove --force "$path" || die "could not remove the worktree '${path}'"
+  worktree_prune_parents "$path"
+  if [ "$delete" -eq 1 ]; then
+    git branch --quiet -D "$branch" || die "could not delete the branch '${branch}'"
+    deleted=true
+    json_result_set branchDeleted true
+  fi
+
+  if [ "$deleted" = true ]; then
+    printf "Removed the worktree '%s' and deleted the branch '%s'.\n" "$path" "$branch" >&2
+  else
+    printf "Removed the worktree '%s'.\n" "$path" >&2
+  fi
+}
+
+# worktree_integrated <branch> <target>: every commit of <branch> is in
+# <target>, or an equivalent patch is (git cherry).
+worktree_integrated() {
+  local line
+  git merge-base --is-ancestor "$1" "$2" && return 0
+  while IFS= read -r line; do
+    case "$line" in
+      '+'*) return 1 ;;
+    esac
+  done <<EOF_CHERRY
+$(git cherry "$2" "$1")
+EOF_CHERRY
 }

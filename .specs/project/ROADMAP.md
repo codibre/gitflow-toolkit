@@ -34,7 +34,7 @@ Optional `gitflow worktree` command (container layout with or without `.bare`, a
 | --- | --- | --- | --- |
 | Spec | `docs/worktree-support` | Spec, design, tasks | In review |
 | A | `feat/worktree-cli` | Layout and container directory, `worktree add` (work branches), `list`, `path`, `--json`, `status.layout` | Implemented |
-| B | `feat/worktree-versioned` | Release/hotfix worktrees, bootstrap (submodules, hooks, resume), `remove` | Planned |
+| B | `feat/worktree-versioned` | Release/hotfix worktrees, bootstrap (submodules, hooks, resume), `remove` | Implemented |
 | C | `feat/worktree-vscode` | Client methods, layout recognition, Worktrees view, start always creates a worktree in worktree layouts | Planned |
 
 ## Later (not committed)

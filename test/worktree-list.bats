@@ -143,9 +143,9 @@ create_listed_container() {
   run --separate-stderr gitflow worktree move
 
   [ "$status" -eq 2 ]
-  [ "$stderr" = "gitflow: error: unknown subcommand 'move'; accepted subcommands: add, list, path" ]
+  [ "$stderr" = "gitflow: error: unknown subcommand 'move'; accepted subcommands: add, list, path, remove" ]
 
   run --separate-stderr gitflow worktree
   [ "$status" -eq 2 ]
-  [ "$stderr" = "gitflow: error: missing subcommand; accepted subcommands: add, list, path" ]
+  [ "$stderr" = "gitflow: error: missing subcommand; accepted subcommands: add, list, path, remove" ]
 }
