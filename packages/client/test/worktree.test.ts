@@ -2,6 +2,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { type CommandEvent, GitflowClient, worktreeAddArguments } from '../src/client.js';
 import { CliProtocolError } from '../src/errors.js';
+import { canonicalPath } from '../src/paths.js';
 import type { WorktreeAddOptions, WorktreeAddRequest } from '../src/types.js';
 import { BASH, envelope, FAKE_CLI, readLog, tempDir } from './fake.js';
 
@@ -19,6 +20,11 @@ function fixture(stdout: Record<string, unknown>, events: CommandEvent[] = []) {
       .map((run) => run.args)
       .filter((args) => args[0] !== '--version');
   return { client, runs, cwd: dir };
+}
+
+/** A CLI path as the client returns it: canonical native form on Windows. */
+function native(cliPath: string): string {
+  return process.platform === 'win32' ? canonicalPath(cliPath, 'win32') : cliPath;
 }
 
 const LAYOUT = { kind: 'container', commonDir: '/c/.bare', worktreeRoot: '/c', worktreeCount: 1, containerDir: '/c' };
@@ -44,7 +50,10 @@ describe('GitflowClient worktree commands', () => {
     };
     const { client, runs, cwd } = fixture({ command: 'worktree list', result });
 
-    await expect(client.worktreeList(cwd)).resolves.toEqual(result);
+    await expect(client.worktreeList(cwd)).resolves.toEqual({
+      layout: { ...LAYOUT, commonDir: native('/c/.bare'), worktreeRoot: native('/c'), containerDir: native('/c') },
+      worktrees: [{ ...result.worktrees[0], path: native('/c/develop') }],
+    });
     expect(runs()).toEqual([['worktree', 'list', '--json']]);
   });
 
@@ -67,7 +76,7 @@ describe('GitflowClient worktree commands', () => {
     const { client, runs, cwd } = fixture({ command: 'worktree add', result: { path: '/c/feat/x', created: true } });
 
     await expect(client.worktreeAdd(cwd, { type: 'feat', name: 'x' }, { trustHooks: true })).resolves.toEqual({
-      path: '/c/feat/x',
+      path: native('/c/feat/x'),
       created: true,
     });
     expect(runs()).toEqual([['worktree', 'add', 'feat', 'x', '--trust-hooks', '--json']]);
@@ -77,7 +86,7 @@ describe('GitflowClient worktree commands', () => {
     const { client, runs, cwd } = fixture({ command: 'worktree path', result: { path: '/c/release/1.5.0', registered: false } });
 
     await expect(client.worktreePath(cwd, { type: 'release', name: '1.5.0' })).resolves.toEqual({
-      path: '/c/release/1.5.0',
+      path: native('/c/release/1.5.0'),
       registered: false,
     });
     expect(runs()).toEqual([['worktree', 'path', 'release', '1.5.0', '--json']]);
@@ -92,8 +101,7 @@ describe('GitflowClient worktree commands', () => {
   ])('removes a worktree with %j', async (request, argv) => {
     const { client, runs, cwd } = fixture({ command: 'worktree remove', result: { path: '/c/x', branch: 'feat/x', branchDeleted: false } });
 
-    await client.worktreeRemove(cwd, request);
-
+    await expect(client.worktreeRemove(cwd, request)).resolves.toEqual({ path: native('/c/x'), branch: 'feat/x', branchDeleted: false });
     expect(runs()).toEqual([argv]);
   });
 });
