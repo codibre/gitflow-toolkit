@@ -487,3 +487,43 @@ worktree_path={type}/{name}" ]
 worktree_path={type}/{name}" ]
   [ "$stderr" = "gitflow: warning: no develop branch found to read .gitflow-toolkit from; using the defaults" ]
 }
+
+# Loads the config and prints the worktree bootstrap keys.
+run_config_bootstrap() {
+  run --separate-stderr "${GITFLOW_TEST_BASH:-bash}" -c '
+    set -euo pipefail
+    . "$GITFLOW_ROOT/lib/core.sh"
+    . "$GITFLOW_ROOT/lib/config.sh"
+    config_load "$@"
+    printf "submodules=%s\n" "$GF_WORKTREE_SUBMODULES"
+    printf "post_create=%s\n" "$GF_WORKTREE_POST_CREATE"
+  ' _ "$@"
+}
+
+@test "worktree bootstrap keys default to auto and no hook" {
+  cd "${BATS_TEST_TMPDIR}"
+
+  run_config_bootstrap
+
+  [ "$status" -eq 0 ]
+  [ "$output" = "submodules=auto
+post_create=" ]
+}
+
+@test "worktree bootstrap keys are read and validated" {
+  printf 'worktree_submodules=never\nworktree_post_create=scripts/bootstrap\n' >"${BATS_TEST_TMPDIR}/.gitflow-toolkit"
+  run_config_bootstrap "${BATS_TEST_TMPDIR}/.gitflow-toolkit"
+  [ "$status" -eq 0 ]
+  [ "$output" = "submodules=never
+post_create=scripts/bootstrap" ]
+
+  printf 'worktree_submodules=sometimes\n' >"${BATS_TEST_TMPDIR}/.gitflow-toolkit"
+  run_config_bootstrap "${BATS_TEST_TMPDIR}/.gitflow-toolkit"
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "gitflow: error: ${BATS_TEST_TMPDIR}/.gitflow-toolkit:1: invalid worktree_submodules 'sometimes': expected auto, always or never" ]
+
+  printf 'worktree_post_create=../evil\n' >"${BATS_TEST_TMPDIR}/.gitflow-toolkit"
+  run_config_bootstrap "${BATS_TEST_TMPDIR}/.gitflow-toolkit"
+  [ "$status" -eq 1 ]
+  [ "$stderr" = "gitflow: error: ${BATS_TEST_TMPDIR}/.gitflow-toolkit:1: invalid worktree_post_create '../evil': must be a relative path without '..'" ]
+}
