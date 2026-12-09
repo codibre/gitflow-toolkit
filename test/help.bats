@@ -228,7 +228,10 @@ assert_overall_help() {
   [[ "$output" == "usage: gitflow worktree add <type> <name>"* ]]
   local word
   for word in "worktree list" "worktree path" container clone .bare "<clone>.worktrees" \
-    worktree_root worktree_path "{type}" "{name}" "{branch}" --json; do
+    worktree_root worktree_path "{type}" "{name}" "{branch}" --json \
+    "worktree remove" "add release" "add hotfix" --major --version --no-bootstrap \
+    --no-hooks --trust-hooks gitflow.trustHooks gitflow.worktreePostCreate \
+    worktree_submodules worktree_post_create --force --delete-branch --offline GITFLOW_BRANCH; do
     [[ "$output" == *"$word"* ]] || { echo "missing: $word"; return 1; }
   done
 
