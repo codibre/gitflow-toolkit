@@ -26,6 +26,17 @@ The CLI stays the single source of truth; every integration spawns `gitflow --js
 
 Deliverables are sequential (each builds on the previous) and ship as a stack of pull requests. All five are implemented; the first package publishes wait for CLI `0.4.0` on `main`, the `codibre` publisher/namespace/npm organization and the publish secrets. The stack ends with `chore/github-release`: the `release` workflow also publishes the GitHub Release for each tag and backfills the missing ones ([features/github-release/spec.md](../features/github-release/spec.md)). Packages are versioned independently of the CLI (`vscode-vX.Y.Z`, `mcp-vX.Y.Z` tags); see the design's versioning section.
 
+## Milestone 4 — worktree support
+
+Optional `gitflow worktree` command (container layout with or without `.bare`, and clone layout) and native worktree handling in the extension. Spec: [features/worktree-support/spec.md](../features/worktree-support/spec.md).
+
+| Slice | Branch | Content | Status |
+| --- | --- | --- | --- |
+| Spec | `docs/worktree-support` | Spec, design, tasks | In review |
+| A | `feat/worktree-cli` | Layout and container directory, `worktree add` (work branches), `list`, `path`, `--json`, `status.layout` | Planned |
+| B | `feat/worktree-versioned` | Release/hotfix worktrees, bootstrap (submodules, hooks, resume), `remove` | Planned |
+| C | `feat/worktree-vscode` | Client methods, layout recognition, Worktrees view, start always creates a worktree in worktree layouts | Planned |
+
 ## Later (not committed)
 
 - Package-manager distribution of the CLI itself (npm, pipx); the IDE packages are covered by Milestone 3.
